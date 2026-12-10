@@ -57,3 +57,11 @@ run = "tools/lockfile_check.sh ci-controls/lockfile-vulnerable"
 plant = "ci-controls/lockfile-vulnerable"
 expect = "fail"
 stderr_or_stdout_matches = "RUSTSEC-2021-0003"
+
+[[control]]
+id = "macos-noshow"
+check = "macOS Report"
+run = "tools/macos_report.sh --dry-run $(cat ci-controls/macos-noshow/results)"
+plant = "ci-controls/macos-noshow"
+expect = "fail"
+stderr_or_stdout_matches = "would open or update issue"

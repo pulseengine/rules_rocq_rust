@@ -1,0 +1,125 @@
+name: macOS
+
+# Hosted macOS is not a merge gate (owner decision macos-off-gate,
+# 2026-12-10); Linux is. These jobs run after merge, nightly and on demand.
+# A red result or a runner no-show opens or updates one tracking issue.
+on:
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pin nixpkgs for reproducibility
+  NIXPKGS_CHANNEL: nixpkgs=channel:nixos-unstable
+
+jobs:
+  build-macos:
+    name: Build Example (macOS)
+    runs-on: macos-latest
+    permissions:
+      id-token: write
+      contents: read
+      attestations: write
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Install Nix
+      uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      with:
+        nix_path: ${{ env.NIXPKGS_CHANNEL }}
+
+    - name: Set up Bazel
+      uses: bazelbuild/setup-bazelisk@b39c379c82683a5f25d34f0d062761f62693e0b2 # v3
+
+    - name: Cache Bazel
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/bazel
+        key: bazel-build-${{ runner.os }}-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock') }}
+        restore-keys: |
+          bazel-build-${{ runner.os }}-
+
+    - name: Run tests
+      run: |
+        echo "Running all tests on macOS..."
+        bazel test //examples/rust_to_rocq:all //examples/assumptions_check:all //examples/interval_proof:all //tests:all --test_output=errors
+        echo "All tests passed on macOS"
+
+    - name: Collect verified artifacts
+      run: |
+        mkdir -p verified-artifacts
+        find bazel-bin/examples -name "*.vo" -exec cp {} verified-artifacts/ \;
+        find bazel-bin/examples -name "*.v" -exec cp {} verified-artifacts/ \;
+        ls -la verified-artifacts/
+
+    - name: Upload verified artifacts
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: verified-proofs-macos
+        path: verified-artifacts/
+
+    - name: Attest build provenance
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: verified-artifacts/*
+
+  verify-macos:
+    name: Verify Rules (macos-latest)
+    runs-on: macos-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Bazel
+      uses: bazelbuild/setup-bazelisk@b39c379c82683a5f25d34f0d062761f62693e0b2 # v3
+
+    - name: Verify rules load
+      run: |
+        echo "Verifying Bazel rules on macos-latest..."
+        bazel query //rocq/...
+        echo "Rules load successfully on macos-latest"
+
+  report:
+    name: macOS Report
+    needs: [build-macos, verify-macos]
+    if: always()
+    # Hosted on purpose: this job holds issues: write, and the self-hosted
+    # pool is for build work.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Planted control - runner no-show must be reported
+      run: |
+        set +e
+        read -r b v < ci-controls/macos-noshow/results
+        out="$(tools/macos_report.sh --dry-run "$b" "$v" 2>&1)"
+        rc=$?
+        set -e
+        echo "$out"
+        if [ "$rc" -ne 1 ]; then
+          echo "::error::macos_report.sh exited $rc on a planted no-show; expected 1"
+          exit 1
+        fi
+        grep -q 'would open or update issue' <<<"$out" || { echo "::error::planted no-show was not reported"; exit 1; }
+        echo "planted control failed as required (exit $rc)"
+
+    - name: Open or update the macOS issue on red or no-show
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BUILD_RESULT: ${{ needs.build-macos.result }}
+        VERIFY_RESULT: ${{ needs.verify-macos.result }}
+      run: tools/macos_report.sh "$BUILD_RESULT" "$VERIFY_RESULT"
