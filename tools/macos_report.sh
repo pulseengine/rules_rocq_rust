@@ -2,11 +2,11 @@
 # Report hosted macOS job results from .github/workflows/macos.yml.
 #
 # Usage: tools/macos_report.sh [--dry-run] <build-result> <verify-result>
-# Each result is a GitHub `needs.<job>.result`: success, failure, cancelled
-# or skipped. A red result (failure) or a runner no-show (cancelled; on
-# hosted macOS that is a job that never got a runner) opens one tracking
-# issue, or comments on it if it is already open, then exits 1. All-success
-# exits 0. --dry-run prints the decision and touches no issue.
+# Each result is a GitHub `needs.<job>.result`. Anything but success is
+# reported: failure, skipped, cancelled, and abandoned, which is what a hosted
+# macOS job that never got a runner gives (run 49656502706, 2026-12-15). It
+# opens one tracking issue, or comments on it if it is already open, then
+# exits 1. All-success exits 0. --dry-run prints the decision and touches no issue.
 #
 # macOS is not a merge gate (owner decision macos-off-gate, 2026-12-10):
 # these jobs run on push to main, nightly and workflow_dispatch only.
@@ -30,10 +30,9 @@ for pair in "Build Example (macOS)=$1" "Verify Rules (macos-latest)=$2"; do
   result="${pair#*=}"
   case "$result" in
     success) lines+=("- ${job}: success") ;;
-    failure) lines+=("- ${job}: **failure**"); bad=1 ;;
-    cancelled) lines+=("- ${job}: **cancelled** (runner no-show or cancelled run)"); bad=1 ;;
-    skipped) lines+=("- ${job}: **skipped**"); bad=1 ;;
-    *) echo "unknown result for ${job}: ${result}" >&2; exit 2 ;;
+    "") echo "empty result for ${job}" >&2; exit 2 ;;
+    cancelled|abandoned) lines+=("- ${job}: **${result}** (runner no-show or cancelled run)"); bad=1 ;;
+    *) lines+=("- ${job}: **${result}**"); bad=1 ;;
   esac
 done
 
