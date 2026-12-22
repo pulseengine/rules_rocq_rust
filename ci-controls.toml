@@ -27,6 +27,70 @@ expect = "fail"
 stderr_or_stdout_matches = "so the bound in bound.gappa is not proved"
 
 [[control]]
+id = "assumptions-admitted"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:admitted_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "  planted_admitted: planted_admitted"
+
+[[control]]
+id = "assumptions-axiom"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:axiom_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "  planted_from_axiom: planted_axiom"
+
+[[control]]
+id = "assumptions-nested"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:nested_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "planted_nested"
+
+[[control]]
+id = "assumptions-outside"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:outside_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "so it has no reliable module name and would go unchecked"
+
+[[control]]
+id = "assumptions-dotted"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:dotted_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "so Rocq gives it another module name and it would go unchecked"
+
+[[control]]
+id = "assumptions-switched"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:switched_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "planted/switched.v:6: Checking"
+
+[[control]]
+id = "assumptions-flagged"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:flagged_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "planted:flagged: -unset"
+
+[[control]]
+id = "assumptions-wiper"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:wiper_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "planted/wiped.v:6: Checking"
+
+[[control]]
 id = "dangling-coqc"
 check = "Build Example (Linux)"
 run = "ci-controls/dangling-coqc/run.sh"

@@ -169,6 +169,7 @@ def _coq_of_rust_library_impl(ctx):
             include_paths = [],
             output_dir = "",
             transitive_deps = depset(output_files),
+            unaudited_flags = depset(),
         ),
     ]
 

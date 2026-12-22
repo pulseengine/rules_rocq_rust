@@ -27,3 +27,14 @@ rocq_assumptions_test(
     name = "clean_assumptions_test",
     deps = [":clean"],
 )
+
+# Needs OCAMLPATH in the audit action, not only in the compile action.
+rocq_library(
+    name = "plugin",
+    srcs = ["plugin.v"],
+)
+
+rocq_assumptions_test(
+    name = "plugin_assumptions_test",
+    deps = [":plugin"],
+)

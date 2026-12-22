@@ -1,0 +1,142 @@
+load("@rules_rocq_rust//rocq:defs.bzl", "rocq_assumptions_test", "rocq_library", "rocq_proof_test")
+
+[
+    (
+        rocq_library(
+            name = name,
+            srcs = [name + ".v"],
+        ),
+        # Stays green: it only shows that the kernel accepted the script.
+        rocq_proof_test(
+            name = name + "_test",
+            srcs = [name + ".v"],
+            deps = [":" + name],
+        ),
+        # Must fail the build.
+        rocq_assumptions_test(
+            name = name + "_assumptions_test",
+            deps = [":" + name],
+        ),
+    )
+    for name in [
+        "admitted",
+        "axiom",
+    ]
+]
+
+# The audit must read sub/util.v, not the clean util.v of `util`.
+rocq_library(
+    name = "util",
+    srcs = ["util.v"],
+)
+
+rocq_library(
+    name = "nested",
+    srcs = [
+        "top.v",
+        "sub/util.v",
+    ],
+    deps = [":util"],
+)
+
+rocq_assumptions_test(
+    name = "nested_assumptions_test",
+    deps = [":nested"],
+)
+
+# The first source sits in core/, so lemma.v is compiled outside that directory.
+# The audit must refuse, not read core/lemma.v instead.
+rocq_library(
+    name = "core",
+    srcs = ["core/lemma.v"],
+)
+
+rocq_library(
+    name = "outside",
+    srcs = [
+        "core/defs.v",
+        "lemma.v",
+    ],
+    deps = [":core"],
+)
+
+rocq_assumptions_test(
+    name = "outside_assumptions_test",
+    deps = [":outside"],
+)
+
+# twin.a/x.v would get the module name of the honest twin/a/x.v.
+rocq_library(
+    name = "twin",
+    srcs = [
+        "util.v",
+        "twin/a/x.v",
+    ],
+)
+
+rocq_library(
+    name = "dotted",
+    srcs = [
+        "top.v",
+        "twin.a/x.v",
+    ],
+    deps = [":twin"],
+)
+
+rocq_assumptions_test(
+    name = "dotted_assumptions_test",
+    deps = [":dotted"],
+)
+
+# Both prove False, and neither leaves a trace in the compiled file: one switches
+# universe checking off for a single line, the other by a compiler flag.
+rocq_library(
+    name = "signature",
+    srcs = ["signature.v"],
+)
+
+rocq_library(
+    name = "switched",
+    srcs = ["switched.v"],
+    deps = [":signature"],
+)
+
+rocq_library(
+    name = "flagged",
+    srcs = ["flagged.v"],
+    extra_flags = [
+        "-unset",
+        "Universe Checking",
+    ],
+    deps = [":signature"],
+)
+
+[
+    rocq_assumptions_test(
+        name = name + "_assumptions_test",
+        deps = [":" + name],
+    )
+    for name in [
+        "flagged",
+        "switched",
+    ]
+]
+
+# Compiling wiper.v overwrites wiped.v, which has the text of switched.v, after
+# it was compiled. The audit must not be content with the new text.
+rocq_library(
+    name = "wiped",
+    srcs = ["wiped.v"],
+    deps = [":signature"],
+)
+
+rocq_library(
+    name = "wiper",
+    srcs = ["wiper.v"],
+    deps = [":wiped"],
+)
+
+rocq_assumptions_test(
+    name = "wiper_assumptions_test",
+    deps = [":wiper"],
+)

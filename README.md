@@ -285,9 +285,59 @@ rocq_assumptions_test(
 )
 ```
 
-Allowlist entries match names as `Print Assumptions` prints them after
-`Require Import` of the target (a `Local` declaration prints module-qualified,
-e.g. `MyFile.helper`).
+An allowlist entry matches a library axiom by its full path or any suffix of it
+(`Classical_Prop.classic`). An axiom or `Admitted` proof declared in your own
+code needs `project:` and its full path (`project:proofs.MyFile.helper`; the
+failure message prints it), so it cannot pass by sharing a library axiom's name.
+
+Neither `Print Assumptions` nor `rocqchk -o` sees an `Admitted` proof inside a
+functor body or a module type, or one that the signature of a sealed module
+(`Module M : S`) leaves out. The test therefore fails on each of these unless
+`allowed_axioms` names it with its kind (`project:functor:`,
+`project:module-type:` or `project:sealed-module:` and the full path); the report then lists it under
+`not_checked`. It also fails if a file extends the search blacklist or leaves
+universe checking off, or if a module is not backed by exactly one file.
+
+The test also runs `rocqchk` on the same files, because `Print Assumptions` can
+miss a kernel check that was switched off inside a proof. A proof that needs
+`-impredicative-set` fails unless `allowed_axioms` contains that flag: it changes
+the logic, and together with some classical axioms it proves `False`. Known limit: only the
+files of the targets in `deps` are audited. A statement that mentions an
+unproven constant from another target, while its proof does not use it, is not
+reported. List that target in `deps` too.
+
+A kernel check that is off while a module is included or applied leaves no trace
+in the compiled file, and can prove `False`. So the test also reads the sources
+of all project files behind `deps`, comments included, and fails on the words
+`Checking` (as in `Unset Universe Checking`), `ML`, `Elpi` and `elpi`, and on
+`Load` where it could be the command. It fails if one of these files was compiled
+with `extra_flags` other than `-impredicative-set` and `-w`, or has changed since it
+was scanned, just before it was compiled. To switch a check off
+for one definition, use `#[bypass_check(...)]`: that is reported like an axiom.
+Every project library that is loaded must come from a target in `deps`, also
+indirectly.
+
+The pinned Rocq 9.0.1 has publicly known kernel bugs that a deliberately written
+proof can use to prove `False`
+([upstream list](https://github.com/rocq-prover/rocq/blob/master/dev/doc/critical-bugs.md)).
+`rocqchk` 9.0.1 has them too, so this test cannot notice such a proof. An update is
+planned.
+
+The test protects against mistakes. Against a deliberately deceptive proof, only
+the Rocq side of this version was attacked independently; the Bazel rule side was
+not.
+
+Some honest setups fail as well, because the test cannot be sure of them:
+
+- a package and its subpackage in one test, or two targets of one package with
+  different `include_path`s: use one test for each;
+- an axiom that a sealed module hides, or whose full path fits two files: it
+  cannot be allowed;
+- a functor applied to an alias or an `Include` copy of a module that declares an
+  inductive type: `rocqchk` 9.0.1 can crash on it;
+- a source that has one of the words above as a name or in a comment;
+- a proof that relies on `Set Definitional UIP`: no `allowed_axioms` entry covers it;
+- some orders of `deps` when one target is in the root package: put it first.
 
 `deps` may also be `rocq_interval_proof` targets. Those are audited under the
 Coq-Interval environment's own coqc, so one test cannot mix them with

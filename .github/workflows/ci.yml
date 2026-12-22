@@ -125,7 +125,9 @@ jobs:
 
     - name: Assumptions checker tests (real coqc, negative controls)
       run: |
-        COQC="$(bazel info output_base)/external/+rocq+rocq_toolchains/bin/coqc" \
+        external="$(bazel info output_base)/external"
+        COQC="$external/+rocq+rocq_toolchains/bin/coqc" \
+          ROCQPATH="$external/+rocq+rocq_stdlib/lib/coq/9.0/user-contrib" \
           ASSUMPTIONS_REQUIRE_COQC=1 \
           python3 rocq/private/assumptions_check_test.py -v
 
@@ -174,6 +176,26 @@ jobs:
         echo "$out" | tail -20
         if [ "$rc" -eq 0 ]; then echo "::error::gappa_proof accepted the planted bound"; exit 1; fi
         grep -qF "so the bound in bound.gappa is not proved" <<<"$out" || { echo "::error::build failed, but not on the planted bound"; exit 1; }
+
+    # ci-controls.toml: every assumptions-* control.
+    - name: Planted control - Admitted theorem and added axiom must fail the assumptions audit
+      run: |
+        cp -R ci-controls/assumptions-unproven/. .
+        for c in "admitted|  planted_admitted: planted_admitted" "axiom|  planted_from_axiom: planted_axiom" "nested|  util.planted_nested: util.planted_nested" "outside|so it has no reliable module name and would go unchecked" "dotted|so Rocq gives it another module name and it would go unchecked" "switched|planted/switched.v:6: Checking" "flagged|planted:flagged: -unset" "wiper|planted/wiped.v:6: Checking"; do
+          name=${c%%|*}
+          set +e
+          out=$(bazel build "//examples/assumptions_check/planted:${name}_assumptions_test" 2>&1)
+          rc=$?
+          set -e
+          echo "$out" | tail -20
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::assumptions audit passed on the planted $name case"
+            exit 1
+          fi
+          grep -qF "${c#*|}" <<<"$out" || { echo "::error::$name build failed, but not on the planted case"; exit 1; }
+          echo "assumptions-$name: planted control failed as required (exit $rc)"
+        done
+        rm -rf examples/assumptions_check/planted
 
     # Last in the job: it re-analyzes with an overridden toolchain repo.
     # ci-controls.toml: dangling-coqc.

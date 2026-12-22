@@ -5,19 +5,62 @@ This follows the exact pattern used in rules_rust's private implementation.
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
 
+def _unaudited_flags(label, flags):
+    """The coqc flags that rocq_assumptions_test cannot vouch for.
+
+    `-type-in-type` or `-unset "Universe Checking"` can prove False without a
+    trace in the .vo file, so all but the known harmless ones count.
+    `-impredicative-set` is checked by rocqchk.
+    """
+    found = []
+    is_value = False
+    for flag in flags:
+        if is_value:
+            is_value = False
+        elif flag == "-w":
+            is_value = True
+        elif flag != "-impredicative-set":
+            found.append("{}: {}".format(label, flag))
+    if is_value:
+        found.append("{}: -w without a value".format(label))
+    return found
+
 # Provider for Rocq compilation information
 RocqInfo = provider(
     doc = "Information about Rocq compilation results",
     fields = {
         "sources": "depset of .v source files",
         "compiled": "depset of .vo compiled files",
+        "own_compiled": "list of the .vo files of this target's own sources, in the order of `sources`",
         "include_paths": "list of (physical_path, logical_path) tuples for -Q flag",
         "output_dir": "string: directory containing compiled .vo files",
         "transitive_deps": "depset of all transitive Rocq dependencies",
+        "unaudited_flags": "depset of strings: compiler flags of this target and its transitive deps that rocq_assumptions_test refuses",
+        "source_scans": "depset of structs (report, source): the scan of every source compiled by this target and its transitive deps",
         "coqc": "optional File: the coqc that compiled this target when it is not the toolchain coqc (rocq_interval_proof); unset otherwise",
         "coqc_inputs": "optional list of Files that `coqc` needs as action inputs; unset otherwise",
     },
 )
+
+def _scan_arg(scan):
+    return scan.report.path + ":" + scan.source.path
+
+def _scan_source(ctx, src, vo_file):
+    """Scans `src` for what rocq_assumptions_test refuses, before it is compiled.
+
+    The compile action must take the report as an input: any later compile could
+    overwrite the source. The report has the checksum of the source, which the
+    audit compares again. It never fails the build by itself.
+    """
+    report = ctx.actions.declare_file(vo_file.basename[:-len(".vo")] + ".source_scan", sibling = vo_file)
+    ctx.actions.run(
+        executable = ctx.executable._checker,
+        arguments = ["--scan-source", src.path, report.path],
+        inputs = [src],
+        outputs = [report],
+        mnemonic = "RocqSourceScan",
+    )
+    return report
 
 def _rocq_library_impl(ctx):
     """Compile Rocq .v files to .vo using coqc.
@@ -50,6 +93,8 @@ def _rocq_library_impl(ctx):
     # Process dependencies
     transitive_sources = []
     transitive_compiled = []
+    transitive_flags = []
+    transitive_scans = []
     include_paths = []  # List of (physical_path, logical_path) tuples
 
     for dep in ctx.attr.deps:
@@ -58,6 +103,11 @@ def _rocq_library_impl(ctx):
             if dep[RocqInfo].compiled:
                 transitive_compiled.append(dep[RocqInfo].compiled)
             include_paths.extend(dep[RocqInfo].include_paths)
+            transitive_scans.append(getattr(dep[RocqInfo], "source_scans", depset()))
+            if hasattr(dep[RocqInfo], "unaudited_flags"):
+                transitive_flags.append(dep[RocqInfo].unaudited_flags)
+            else:
+                transitive_flags.append(depset(["{}: unknown, its rule does not report them".format(dep.label)]))
 
     # Determine logical path for this library
     logical_path = ctx.attr.include_path if ctx.attr.include_path else ctx.label.package.replace("/", ".")
@@ -69,6 +119,7 @@ def _rocq_library_impl(ctx):
     # Compile each .v file to .vo
     # Preserve relative path structure from source to maintain module hierarchy
     compiled_files = []
+    scans = []
     for src in sources:
         # Get the relative path from the source file
         # E.g., "RocqOfRust/RocqOfRust.v" should become "RocqOfRust/RocqOfRust.vo"
@@ -95,6 +146,9 @@ def _rocq_library_impl(ctx):
         glob_file = ctx.actions.declare_file(
             rel_path.replace(".v", ".glob"),
         )
+
+        scan = _scan_source(ctx, src, vo_file)
+        scans.append(struct(report = scan, source = src))
 
         if output_dir == None:
             # Compute output_dir to match the logical include_path root.
@@ -207,7 +261,7 @@ def _rocq_library_impl(ctx):
         run_kwargs = {
             "executable": coqc,
             "arguments": [args],
-            "inputs": depset([src] + dep_vo_files + stdlib_files + extra_lib_files + ocaml_files, transitive = transitive_sources),
+            "inputs": depset([src, scan] + dep_vo_files + stdlib_files + extra_lib_files + ocaml_files, transitive = transitive_sources),
             "outputs": [vo_file, glob_file],
             "mnemonic": "CoqCompile",
             "progress_message": "Compiling Coq proof %{input}",
@@ -257,9 +311,12 @@ def _rocq_library_impl(ctx):
         RocqInfo(
             sources = source_depset,
             compiled = compiled_depset,
+            own_compiled = compiled_files,
             include_paths = this_include_paths,
             output_dir = output_dir if output_dir else "",
             transitive_deps = all_sources,
+            unaudited_flags = depset(_unaudited_flags(ctx.label, ctx.attr.extra_flags), transitive = transitive_flags),
+            source_scans = depset(scans, transitive = transitive_scans),
         ),
     ]
 
@@ -345,6 +402,12 @@ rocq_library = rule(
             doc = "Extra flags to pass to coqc (e.g., [\"-impredicative-set\"])",
             default = [],
         ),
+        "_checker": attr.label(
+            default = Label("//rocq/private:assumptions_check.py"),
+            allow_single_file = True,
+            executable = True,
+            cfg = "exec",
+        ),
     },
     toolchains = ["@rules_rocq_rust//rocq:toolchain_type"],
     doc = "Compiles Rocq .v files into a library",
@@ -390,9 +453,12 @@ def _rocq_interval_proof_impl(ctx):
     logical_path = ctx.label.package.replace("/", ".")
 
     compiled_files = []
+    scans = []
     for src in sources:
         vo_file = ctx.actions.declare_file(src.basename[:-len(".v")] + ".vo")
         glob_file = ctx.actions.declare_file(src.basename[:-len(".v")] + ".glob")
+        scan = _scan_source(ctx, src, vo_file)
+        scans.append(struct(report = scan, source = src))
 
         args = ctx.actions.args()
         args.add("-q")
@@ -411,7 +477,7 @@ def _rocq_interval_proof_impl(ctx):
             # this action's declared inputs; same rationale as rocq_library's
             # extra_libs no-sandbox case -- hermeticity comes from nix's
             # immutable store, not the Bazel sandbox, for this action.
-            inputs = [src] + env_files,
+            inputs = [src, scan] + env_files,
             outputs = [vo_file, glob_file],
             mnemonic = "CoqCompileInterval",
             progress_message = "Compiling Coq-Interval proof %{input}",
@@ -428,9 +494,12 @@ def _rocq_interval_proof_impl(ctx):
         RocqInfo(
             sources = depset(sources),
             compiled = compiled_depset,
+            own_compiled = compiled_files,
             include_paths = [(compiled_files[0].dirname, logical_path)],
             output_dir = compiled_files[0].dirname,
             transitive_deps = depset(sources),
+            unaudited_flags = depset(_unaudited_flags(ctx.label, ctx.attr.extra_flags)),
+            source_scans = depset(scans),
             coqc = coqc,
             coqc_inputs = env_files,
         ),
@@ -446,6 +515,12 @@ rocq_interval_proof = rule(
         "extra_flags": attr.string_list(
             doc = "Extra flags to pass to coqc",
             default = [],
+        ),
+        "_checker": attr.label(
+            default = Label("//rocq/private:assumptions_check.py"),
+            allow_single_file = True,
+            executable = True,
+            cfg = "exec",
         ),
         "_interval_coqc": attr.label(
             default = Label("@rocq_interval_env//:coqc"),
@@ -470,7 +545,7 @@ def _rocq_assumptions_test_impl(ctx):
     rocq_proof_test only proves the kernel accepted the proof SCRIPT; it says
     nothing about whether that script quietly rests on `Admitted` or a
     project-local `Axiom` -- this is the check that closes
-    that gap. Flat targets only; see assumptions_check.py's module docstring.
+    that gap. It also runs rocqchk on them; see assumptions_check.py's module docstring.
     """
 
     # A dep compiled by its own coqc (rocq_interval_proof, #66) must be
@@ -481,6 +556,7 @@ def _rocq_assumptions_test_impl(ctx):
     own_coqcs = [c for c in dep_coqcs if c]
     qflags = []
     toolchain_files = []
+    env = {}
     if own_coqcs:
         if len(own_coqcs) != len(dep_coqcs) or [c for c in own_coqcs if c != own_coqcs[0]]:
             fail("rocq_assumptions_test: deps were compiled by different coqc binaries (e.g. a rocq_interval_proof next to a rocq_library); check them in separate rocq_assumptions_test targets.")
@@ -496,6 +572,12 @@ def _rocq_assumptions_test_impl(ctx):
         coqc = rocq_info.coqc
         if not coqc:
             fail("rocq_assumptions_test: toolchain has no coqc.")
+
+        # Same as rocq_library: loading a .vo that uses an OCaml plugin (Ltac,
+        # Hammer, anything importing RocqOfRust) needs findlib to locate it.
+        if getattr(rocq_info, "ocaml_path", None):
+            env["OCAMLPATH"] = rocq_info.ocaml_path
+        toolchain_files.extend(getattr(rocq_info, "ocaml_plugin_files", None) or [])
         if hasattr(rocq_info, "stdlib_path") and rocq_info.stdlib_path:
             qflags.append(rocq_info.stdlib_path + ":Stdlib")
         if hasattr(rocq_info, "extra_libs"):
@@ -506,9 +588,11 @@ def _rocq_assumptions_test_impl(ctx):
         if hasattr(rocq_info, "stdlib") and rocq_info.stdlib:
             toolchain_files.extend(rocq_info.stdlib.to_list())
 
-    all_source_files = []
-    source_specs = []
+    source_scans = []
+    scan_files = []
+    module_specs = []
     dep_vo_files = []
+    project_prefixes = {}
 
     for dep in ctx.attr.deps:
         if RocqInfo not in dep:
@@ -516,17 +600,37 @@ def _rocq_assumptions_test_impl(ctx):
         info = dep[RocqInfo]
         for phys, logical in info.include_paths:
             qflags.append(phys + ":" + logical)
+            project_prefixes[logical] = True
+        if not hasattr(info, "unaudited_flags") or not hasattr(info, "source_scans"):
+            fail("rocq_assumptions_test: the rule of {} does not report its compiler flags and source scans.".format(dep.label))
+        if info.unaudited_flags.to_list():
+            fail("rocq_assumptions_test: compiled with flags that can switch a kernel check off without a trace; only -impredicative-set and -w can be audited:\n  " + "\n  ".join(info.unaudited_flags.to_list()))
+        source_scans.append(info.source_scans)
+        for scan in info.source_scans.to_list():
+            scan_files += [scan.report, scan.source]
         if not info.include_paths:
             fail("rocq_assumptions_test: dep {} registered no include path -- cannot resolve its module name.".format(dep.label))
 
         # `_rocq_library_impl` always appends the target's OWN (output_dir,
-        # logical_path) LAST -- see rocq_library's `this_include_paths`. Flat
-        # targets only: this assumes each dep's own sources sit directly
-        # under that self-registered logical prefix.
-        self_logical = info.include_paths[-1][1]
-        for src in info.sources.to_list():
-            source_specs.append(src.path + ":" + self_logical)
-            all_source_files.append(src)
+        # logical_path) LAST -- see rocq_library's `this_include_paths`. The
+        # module name follows from where the .vo of a source lies below that
+        # directory: sub/a.v is <logical_path>.sub.a, not <logical_path>.a.
+        self_phys, self_logical = info.include_paths[-1]
+        own_sources = info.sources.to_list()
+        own_vos = getattr(info, "own_compiled", None) or []
+        if len(own_vos) != len(own_sources):
+            fail("rocq_assumptions_test: {} has {} sources but {} compiled files of its own; some would go unchecked.".format(dep.label, len(own_sources), len(own_vos)))
+        for i, src in enumerate(own_sources):
+            vo = own_vos[i]
+            if vo.basename[:-len(".vo")] != src.basename[:-len(".v")] or not vo.path.startswith(self_phys + "/"):
+                fail("rocq_assumptions_test: {} of {} is compiled outside {}, so it has no reliable module name and would go unchecked. Put the sources of one directory in one target, or list a source of the top directory first.".format(src.path, dep.label, self_phys))
+            subdirs = vo.path[len(self_phys) + 1:].split("/")[:-1]
+            for name in subdirs + [vo.basename[:-len(".vo")]]:
+                if "." in name:
+                    fail("rocq_assumptions_test: {} of {} has a dot in the name {}, so Rocq gives it another module name and it would go unchecked.".format(src.path, dep.label, repr(name)))
+
+            # The checker insists on loading exactly this file.
+            module_specs.append(vo.path + ":" + ".".join([p for p in [self_logical] + subdirs if p]))
         if info.compiled:
             dep_vo_files.extend(info.compiled.to_list())
 
@@ -538,10 +642,14 @@ def _rocq_assumptions_test_impl(ctx):
     args.add("--coqc", coqc)
     for q in qflags:
         args.add("--qflag", q)
-    for spec in source_specs:
-        args.add("--source", spec)
+    for spec in module_specs:
+        args.add("--module", spec)
+    args.add_all(depset(transitive = source_scans), before_each = "--scan", map_each = _scan_arg)
+    args.add_all(depset(dep_vo_files), before_each = "--compiled")
+    for prefix in project_prefixes:
+        args.add("--project-prefix=" + prefix)
     for axiom in ctx.attr.allowed_axioms:
-        args.add("--allowed-axiom", axiom)
+        args.add("--allowed-axiom=" + axiom)
     args.add("--driver-out", driver)
     args.add("--report-out", report)
     args.add("--marker-out", marker)
@@ -550,10 +658,11 @@ def _rocq_assumptions_test_impl(ctx):
         executable = ctx.executable._checker,
         arguments = [args],
         inputs = depset(
-            all_source_files + dep_vo_files + toolchain_files,
+            dep_vo_files + toolchain_files + scan_files,
         ),
         outputs = [driver, report, marker],
         mnemonic = "RocqPrintAssumptions",
+        env = env,
         progress_message = "Checking Rocq proof assumptions for %{label}",
         # Same rationale as rocq_library's extra_libs case: the nix-store
         # coqc's own transitive closure lives outside what Bazel's sandbox
@@ -593,7 +702,7 @@ rocq_assumptions_test = rule(
         ),
         "allowed_axioms": attr.string_list(
             default = [],
-            doc = "Axiom/Admitted-obligation names that are permitted to appear (e.g. accepted classical axioms), matched as `Print Assumptions` prints them after `Require Import` of the target (`Local` declarations print module-qualified). Empty by default -- any axiom or Admitted proof fails the build.",
+            doc = "Axiom/Admitted-obligation names that are permitted to appear (e.g. accepted classical axioms), a library axiom by any suffix of its full path, an axiom declared in the project as `project:<full path>`, a functor, module type or sealed module with its kind, e.g. `project:functor:<full path>` (the failure message prints the entry). `-impredicative-set` allows proofs that need that flag. Empty by default -- any axiom or Admitted proof fails the build.",
         ),
         "_checker": attr.label(
             default = Label("//rocq/private:assumptions_check.py"),
