@@ -137,3 +137,27 @@ run = "tools/macos_report.sh --dry-run $(cat ci-controls/macos-noshow/results)"
 plant = "ci-controls/macos-noshow"
 expect = "fail"
 stderr_or_stdout_matches = "would open or update issue"
+
+[[control]]
+id = "nix-no-root"
+check = "Build Example (Linux)"
+run = "ci-controls/nix-no-root/run.sh"
+plant = "ci-controls/nix-no-root"
+expect = "fail"
+stderr_or_stdout_matches = "has no garbage-collection root in its repository"
+
+# The plant is the target itself: the raw binary, without the transition that
+# rocq_of_rust_toolchain puts on it.
+[[control]]
+id = "rust-toolchain-order"
+check = "Build Example (Linux)"
+run = "tools/rust_toolchain_check.sh //coq_of_rust/rocq_of_rust:rocq-of-rust"
+expect = "fail"
+stderr_or_stdout_matches = "would be compiled by a toolchain without rustc-dev"
+
+[[control]]
+id = "release-version"
+check = "Test Release"
+run = "tools/release_notes.sh 0.0.0-planted"
+expect = "fail"
+stderr_or_stdout_matches = "the release is 0.0.0-planted"

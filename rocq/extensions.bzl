@@ -451,7 +451,9 @@ import (builtins.fetchTarball {{
         # The nixpkgs version only supports up to Coq 8.15
         smpl_source(
             name = "rocq_smpl",
-            branch = "rocq-9.0",
+            # Head of the rocq-9.0 branch on 2026-12-23.
+            commit = "794baf85334ed3338733444fc1cec2c6b5097914",
+            sha256 = "e7997886a124d33643e0f313c7fbaff8fa8ff5350f16efdb27f31e5f4e24ac60",
         )
 
     # Create external dependencies for FP error-bound proofs -- independent
@@ -511,6 +513,7 @@ import (builtins.fetchTarball {{
         gappalib_source(
             name = "rocq_gappalib",
             version = "1.10.0",
+            sha256 = "899d2ff0631940c694073a8045e99606651dc9c337b1047f68a97787a850f95b",
             nixpkgs_commit = _DEFAULT_NIXPKGS_COMMIT,
         )
 

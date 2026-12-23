@@ -7,8 +7,9 @@ for Rocq 9.0 compatibility using nix-build.
 Source: https://github.com/uds-psl/smpl
 """
 
+load("//rocq/private:nix_library.bzl", "nix_build_library", "require_compiled")
+
 _SMPL_REPO = "https://github.com/uds-psl/smpl"
-_DEFAULT_BRANCH = "rocq-9.0"
 
 # Nix expression to build smpl
 _SMPL_NIX_EXPR = '''
@@ -74,23 +75,17 @@ def _smpl_source_impl(repository_ctx):
     to produce both .vo files and the .cmxs plugin.
     """
 
-    branch = repository_ctx.attr.branch
-    sha256 = repository_ctx.attr.sha256
+    commit = repository_ctx.attr.commit
     nixpkgs_commit = repository_ctx.attr.nixpkgs_commit
 
-    repository_ctx.report_progress("Downloading smpl source ({})".format(branch))
+    repository_ctx.report_progress("Downloading smpl source ({})".format(commit[:12]))
 
     # Download source archive
-    url = "{}/archive/refs/heads/{}.tar.gz".format(_SMPL_REPO, branch)
-
-    download_kwargs = {
-        "url": url,
-        "stripPrefix": "smpl-{}".format(branch),
-    }
-    if sha256:
-        download_kwargs["sha256"] = sha256
-
-    repository_ctx.download_and_extract(**download_kwargs)
+    repository_ctx.download_and_extract(
+        url = "{}/archive/{}.tar.gz".format(_SMPL_REPO, commit),
+        sha256 = repository_ctx.attr.sha256,
+        stripPrefix = "smpl-{}".format(commit),
+    )
 
     # Check for nix-build
     nix_build = repository_ctx.which("nix-build")
@@ -107,12 +102,7 @@ def _smpl_source_impl(repository_ctx):
 
     # Use pinned nixpkgs commit to ensure smpl is compiled against
     # the exact same Rocq corelib as our toolchain
-    nix_expr = "import ./default.nix {{ pkgs = import (fetchTarball \"https://github.com/NixOS/nixpkgs/archive/{}.tar.gz\") {{}}; }}".format(nixpkgs_commit)
-
-    build_result = repository_ctx.execute(
-        [str(nix_build), "--no-out-link", "-E", nix_expr],
-        timeout = 600,
-    )
+    build_result = nix_build_library(repository_ctx, nix_build, nixpkgs_commit)
 
     if build_result.return_code != 0:
         print("nix-build failed: {}".format(build_result.stderr))
@@ -121,12 +111,7 @@ def _smpl_source_impl(repository_ctx):
         _try_system_build(repository_ctx)
         return
 
-    # Get the output path from nix-build
-    nix_store_path = build_result.stdout.strip()
-    repository_ctx.report_progress("smpl built at {}".format(nix_store_path))
-
-    # Symlink the nix store output
-    repository_ctx.symlink(nix_store_path, "nix-out")
+    require_compiled(repository_ctx, "smpl", "smpl/Smpl.vo")
     _generate_nix_build(repository_ctx)
 
 def _try_system_build(repository_ctx):
@@ -252,7 +237,7 @@ filegroup(
         "nix-out/lib/coq/**/*.vo",
         "nix-out/lib/coq/**/*.glob",
         "nix-out/lib/coq/**/*.cmxs",
-    ], allow_empty = True),
+    ]),
 )
 
 # OCaml findlib plugin (needed for coqc to load smpl ML plugin)
@@ -272,12 +257,12 @@ filegroup(
 smpl_source = repository_rule(
     implementation = _smpl_source_impl,
     attrs = {
-        "branch": attr.string(
-            default = _DEFAULT_BRANCH,
-            doc = "Git branch of smpl to use",
+        "commit": attr.string(
+            mandatory = True,
+            doc = "Git commit of smpl to use",
         ),
         "sha256": attr.string(
-            default = "",
+            mandatory = True,
             doc = "SHA256 of the source archive",
         ),
         "nixpkgs_commit": attr.string(

@@ -18,6 +18,7 @@ jobs:
     # Light: bazel query only, no Nix (verified with a clean output base and no
     # nix on PATH). setup-bazelisk installs Bazel. Fork PRs stay on hosted.
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 25
 
     steps:
     - name: Checkout repository
@@ -46,6 +47,7 @@ jobs:
     name: Build Example (Linux)
     # Stays on hosted ubuntu-24.04 (pinned; 26.04 moves are a deliberate PR): needs Nix + Bazel + Rocq toolchain, none of which are on smithy.
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       id-token: write
       contents: read
@@ -122,6 +124,24 @@ jobs:
         echo "Running all tests..."
         bazel test //examples/rust_to_rocq:all //examples/assumptions_check:all //examples/interval_proof:all //examples/gappa_proof:all //tests:all --test_output=errors
         echo "All tests passed"
+
+    # ci-controls.toml: nix-no-root, rust-toolchain-order.
+    - name: Library roots and Rust toolchain order, each with a planted control
+      run: |
+        expect_fail() {
+          local id="$1" pattern="$2"; shift 2
+          set +e; out=$("$@" 2>&1); rc=$?; set -e
+          echo "$out" | tail -8
+          if [ "$rc" -eq 0 ]; then echo "::error::$id passed on the planted case"; exit 1; fi
+          grep -qF "$pattern" <<<"$out" || { echo "::error::$id failed, but not on the planted case"; exit 1; }
+          echo "$id: planted control failed as required (exit $rc)"
+        }
+        bazel fetch --repo=@rocq_smpl --repo=@rocq_gappalib
+        external="$(bazel info output_base)/external"
+        tools/nix_roots_check.sh "$external/+rocq+rocq_smpl/nix-out" "$external/+rocq+rocq_gappalib/nix-out"
+        expect_fail nix-no-root "has no garbage-collection root in its repository" ci-controls/nix-no-root/run.sh
+        tools/rust_toolchain_check.sh
+        expect_fail rust-toolchain-order "would be compiled by a toolchain without rustc-dev" tools/rust_toolchain_check.sh //coq_of_rust/rocq_of_rust:rocq-of-rust
 
     - name: Assumptions checker tests (real coqc, negative controls)
       run: |
@@ -220,6 +240,7 @@ jobs:
   buildifier:
     name: Buildifier Check
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 10
 
     steps:
     - name: Checkout repository
@@ -262,6 +283,7 @@ jobs:
   claim-check:
     name: Claim Check
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 10
 
     steps:
     - name: Checkout repository

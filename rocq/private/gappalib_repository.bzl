@@ -18,8 +18,9 @@ findlib/META/.cmxs machinery as the Hammer and smpl plugins for no payoff.
 Source: https://gitlab.inria.fr/gappa/coq
 """
 
+load("//rocq/private:nix_library.bzl", "nix_build_library", "require_compiled")
+
 _GAPPALIB_REPO = "https://gitlab.inria.fr/gappa/coq"
-_DEFAULT_VERSION = "1.10.0"
 
 # Nix expression to build gappalib-coq against the toolchain's pinned Flocq.
 _GAPPALIB_NIX_EXPR = '''
@@ -70,7 +71,6 @@ def _gappalib_source_impl(repository_ctx):
     use), so unlike smpl this only needs a .vo build, not a native plugin.
     """
     version = repository_ctx.attr.version
-    sha256 = repository_ctx.attr.sha256
     nixpkgs_commit = repository_ctx.attr.nixpkgs_commit
 
     repository_ctx.report_progress("Downloading gappalib-coq source ({})".format(version))
@@ -80,14 +80,11 @@ def _gappalib_source_impl(repository_ctx):
         v = version,
     )
 
-    download_kwargs = {
-        "url": url,
-        "stripPrefix": "coq-gappalib-coq-{}".format(version),
-    }
-    if sha256:
-        download_kwargs["sha256"] = sha256
-
-    repository_ctx.download_and_extract(**download_kwargs)
+    repository_ctx.download_and_extract(
+        url = url,
+        sha256 = repository_ctx.attr.sha256,
+        stripPrefix = "coq-gappalib-coq-{}".format(version),
+    )
 
     nix_build = repository_ctx.which("nix-build")
     if not nix_build:
@@ -103,20 +100,12 @@ def _gappalib_source_impl(repository_ctx):
         "Building gappalib-coq with nix-build (nixpkgs {})".format(nixpkgs_commit[:12]),
     )
 
-    nix_expr = "import ./default.nix {{ pkgs = import (fetchTarball \"https://github.com/NixOS/nixpkgs/archive/{}.tar.gz\") {{}}; }}".format(nixpkgs_commit)
-
-    build_result = repository_ctx.execute(
-        [str(nix_build), "--no-out-link", "-E", nix_expr],
-        timeout = 600,
-    )
+    build_result = nix_build_library(repository_ctx, nix_build, nixpkgs_commit)
 
     if build_result.return_code != 0:
         fail("nix-build failed for gappalib-coq: {}".format(build_result.stderr))
 
-    nix_store_path = build_result.stdout.strip()
-    repository_ctx.report_progress("gappalib-coq built at {}".format(nix_store_path))
-
-    repository_ctx.symlink(nix_store_path, "nix-out")
+    require_compiled(repository_ctx, "gappalib-coq", "Gappa/Gappa_library.vo")
 
     build_content = '''# Generated BUILD.bazel for gappalib-coq (nix-built)
 # gappalib-coq is Gappa's Rocq/Coq support library, built on top of Flocq.
@@ -128,7 +117,7 @@ filegroup(
     srcs = glob([
         "nix-out/lib/coq/**/*.vo",
         "nix-out/lib/coq/**/*.glob",
-    ], allow_empty = True),
+    ]),
 )
 
 filegroup(
@@ -142,11 +131,11 @@ gappalib_source = repository_rule(
     implementation = _gappalib_source_impl,
     attrs = {
         "version": attr.string(
-            default = _DEFAULT_VERSION,
+            mandatory = True,
             doc = "gappalib-coq release tag to use",
         ),
         "sha256": attr.string(
-            default = "",
+            mandatory = True,
             doc = "SHA256 of the source archive",
         ),
         "nixpkgs_commit": attr.string(
