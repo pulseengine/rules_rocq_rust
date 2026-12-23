@@ -8,7 +8,7 @@ NOTE: The root module must configure nixpkgs - see README.md
 
 module(
     name = "rules_rocq_rust",
-    version = "0.1.0",
+    version = "0.2.0",
     compatibility_level = 1,
 )
 

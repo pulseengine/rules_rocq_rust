@@ -21,6 +21,7 @@ jobs:
   build-macos:
     name: Build Example (macOS)
     runs-on: macos-latest
+    timeout-minutes: 25
     permissions:
       id-token: write
       contents: read
@@ -73,6 +74,7 @@ jobs:
   verify-macos:
     name: Verify Rules (macos-latest)
     runs-on: macos-latest
+    timeout-minutes: 10
 
     steps:
     - name: Checkout repository
@@ -94,6 +96,7 @@ jobs:
     # Hosted on purpose: this job holds issues: write, and the self-hosted
     # pool is for build work.
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write

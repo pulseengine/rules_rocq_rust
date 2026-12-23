@@ -4,79 +4,73 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  release:
-    name: Create Release
-    # Stays on hosted ubuntu-24.04 (pinned; 26.04 moves are a deliberate PR): build step runs `bazel build`; Bazel not on smithy.
+  test:
+    name: Test Release
+    # Stays on hosted ubuntu-24.04 (pinned; 26.04 moves are a deliberate PR): needs Nix and Bazel, not on smithy.
     runs-on: ubuntu-24.04
-    
+    timeout-minutes: 30
+
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      
-    - name: Get version
-      id: version
+      with:
+        fetch-depth: 0 # the check below needs the history of main
+
+    # Fails before the long build if the tag, MODULE.bazel and CHANGELOG.md
+    # do not name the same version.
+    - name: Check version and release notes
+      run: tools/release_notes.sh "${GITHUB_REF_NAME#v}"
+
+    - name: Check that the tagged commit is on main
+      run: tools/release_on_main.sh "$GITHUB_SHA"
+
+    # ci-controls.toml: release-not-on-main.
+    - name: Planted control - a commit that is not on main must fail
       run: |
-        # Extract version from tag
-        VERSION=${GITHUB_REF#refs/tags/v}
-        echo "Version: $VERSION"
-        echo "version=$VERSION" >> $GITHUB_OUTPUT
-      
+        set +e; out=$(ci-controls/release-not-on-main/run.sh 2>&1); rc=$?; set -e
+        echo "$out"
+        if [ "$rc" -eq 0 ]; then echo "::error::the release check passed on a commit that is not on main"; exit 1; fi
+        grep -qF "so it must not be released" <<<"$out" || { echo "::error::failed, but not on the planted commit"; exit 1; }
+
+    # ci-controls.toml: release-version.
+    - name: Planted control - a version that is not in MODULE.bazel must fail
+      run: |
+        set +e; out=$(tools/release_notes.sh 0.0.0-planted 2>&1); rc=$?; set -e
+        echo "$out"
+        if [ "$rc" -eq 0 ]; then echo "::error::the release check passed on a wrong version"; exit 1; fi
+        grep -qF "the release is 0.0.0-planted" <<<"$out" || { echo "::error::failed, but not on the planted version"; exit 1; }
+
+    - name: Install Nix
+      uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+    - name: Set up Bazel
+      uses: bazelbuild/setup-bazelisk@b39c379c82683a5f25d34f0d062761f62693e0b2 # v3
+
+    - name: Run tests
+      run: bazel test //examples/rust_to_rocq:all //examples/assumptions_check:all //examples/interval_proof:all //examples/gappa_proof:all //tests:all --test_output=errors
+
+  release:
+    name: Create Release
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Write release notes
+      run: tools/release_notes.sh "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
+
     - name: Create Release
       uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
       with:
-        tag_name: ${{ github.ref }}
-        name: rules_rocq_rust v${{ steps.version.outputs.version }}
-        body: |
-          ## rules_rocq_rust v${{ steps.version.outputs.version }}
-          
-          ### 🎉 New Release!
-          
-          This release includes:
-          - Production-ready toolchain
-          - Full cross-platform support
-          - rules_rust integration
-          - Comprehensive examples
-          - Complete documentation
-          
-          ### 📋 Changes
-          
-          See [CHANGELOG.md](https://github.com/pulseengine/rules_rocq_rust/blob/main/CHANGELOG.md) for details.
-          
-          ### 🚀 Usage
-          
-          ```bazel
-          # Add to your MODULE.bazel
-          bazel_dep(name = "rules_rocq_rust", version = "${{ steps.version.outputs.version }}")
-          
-          # Use in your BUILD files
-          load("@rules_rocq_rust//coq_of_rust:defs.bzl", "coq_of_rust_library")
-          
-          coq_of_rust_library(
-              name = "my_rust",
-              rust_sources = ["main.rs"],
-              edition = "2021"
-          )
-          ```
-          
-          ### 📦 Assets
-          
-          - Toolchain: Ready to use
-          - Examples: Simple and advanced
-          - Documentation: Complete guide
-        files: |
-          README.md
-          LICENSE
-        draft: false
-        prerelease: false
-      
-    - name: Build and test release
-      run: |
-        echo "Testing release v${{ steps.version.outputs.version }}..."
-
-        # Build the example (test/ directory was removed)
-        bazel build //examples/rust_to_rocq:all
-
-        echo "Release v${{ steps.version.outputs.version }} is ready!"
+        name: rules_rocq_rust ${{ github.ref_name }}
+        body_path: ${{ runner.temp }}/notes.md

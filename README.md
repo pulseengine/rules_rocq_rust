@@ -65,7 +65,7 @@ On macOS, Nix provides the complete Rust toolchain automatically.
 ### 1. Add to MODULE.bazel
 
 ```starlark
-bazel_dep(name = "rules_rocq_rust", version = "0.1.0")
+bazel_dep(name = "rules_rocq_rust", version = "0.2.0")
 
 git_override(
     module_name = "rules_rocq_rust",

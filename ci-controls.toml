@@ -161,3 +161,11 @@ check = "Test Release"
 run = "tools/release_notes.sh 0.0.0-planted"
 expect = "fail"
 stderr_or_stdout_matches = "the release is 0.0.0-planted"
+
+[[control]]
+id = "release-not-on-main"
+check = "Test Release"
+run = "ci-controls/release-not-on-main/run.sh"
+plant = "ci-controls/release-not-on-main"
+expect = "fail"
+stderr_or_stdout_matches = "so it must not be released"
