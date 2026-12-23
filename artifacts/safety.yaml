@@ -197,6 +197,214 @@ artifacts:
       model: claude-sonnet-5
       timestamp: 2026-09-25T04:23:25Z
 
+  - id: H-004
+    type: hazard
+    title: "A false statement is reported proved because a kernel check was switched off"
+    status: draft
+    description: "Rocq can compile with its universe, termination or positivity check switched off: by a command in the source, a compiler flag or a plugin. With a check off, `False` is provable. If the check is off only while a module is included or applied, the compiled file keeps no trace, so neither Print Assumptions nor rocqchk reports it."
+    fields:
+      severity: critical
+    links:
+      - type: leads-to-loss
+        target: L-001
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: UCA-004
+    type: uca
+    title: "Assumptions audit reports PASS on a target whose sources or flags switched a kernel check off"
+    status: draft
+    description: "Leads to H-004."
+    fields:
+      context: "A rocq_assumptions_test whose project sources, their dependencies or their extra_flags switch off a kernel check, directly or through a plugin."
+      uca-type: providing
+    links:
+      - type: issued-by
+        target: CTRL-001
+      - type: leads-to-hazard
+        target: H-004
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: CC-004
+    type: controller-constraint
+    title: "The assumptions audit must fail if a kernel check was switched off"
+    status: draft
+    description: "Inverts UCA-004."
+    fields:
+      constraint: "Before each compile the rule must scan the source of every project library for commands that can switch a check off, and the audit must fail on any such source, on any compiler flag outside its allowlist, and on any check that rocqchk reports as off, unless allowed_axioms names it."
+    links:
+      - type: constrains-controller
+        target: CTRL-001
+      - type: inverts-uca
+        target: UCA-004
+      - type: prevents
+        target: H-004
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: H-005
+    type: hazard
+    title: "The audit judges something other than what was compiled"
+    status: draft
+    description: "The source that was scanned, the compiled file that was audited and the compiled file that other proofs load can differ: two files can claim the same module name, a compile can overwrite the source of another target, and a file outside the declared dependencies can be loaded."
+    fields:
+      severity: critical
+    links:
+      - type: leads-to-loss
+        target: L-001
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: UCA-005
+    type: uca
+    title: "Assumptions audit reports PASS after reading another file than the one the proof depends on"
+    status: draft
+    description: "Leads to H-005."
+    fields:
+      context: "Dotted or colliding module names, compiles that run outside the sandbox and can write to other files, and undeclared libraries left in the output folder."
+      uca-type: providing
+    links:
+      - type: issued-by
+        target: CTRL-001
+      - type: leads-to-hazard
+        target: H-005
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: CC-005
+    type: controller-constraint
+    title: "The assumptions audit must judge exactly the files that were compiled"
+    status: draft
+    description: "Inverts UCA-005."
+    fields:
+      constraint: "The audit must name each compiled file exactly, fail if a loaded project library is not a declared output, scan each source before it is compiled, and fail if the source's SHA-256 has changed since the scan."
+    links:
+      - type: constrains-controller
+        target: CTRL-001
+      - type: inverts-uca
+        target: UCA-005
+      - type: prevents
+        target: H-005
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: H-006
+    type: hazard
+    title: "The pinned Rocq kernel accepts a proof of a false statement"
+    status: draft
+    description: "Rocq 9.0.1 has publicly known kernel bugs that a deliberately written proof can use to prove `False`; rocqchk 9.0.1 has most of them too. Rocq 9.2.1 fixes many of them, not all. A search of 121 project files on 2026-12-23 for the patterns of some bugs in the check of recursive definitions found none; the other bugs and the libraries were not searched."
+    fields:
+      severity: critical
+    links:
+      - type: leads-to-loss
+        target: L-001
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: UCA-006
+    type: uca
+    title: "Proof-obligation rule reports PASS under a Rocq version with a published soundness bug"
+    status: draft
+    description: "Leads to H-006."
+    fields:
+      context: "Every proof target as long as the toolchain pins Rocq 9.0.1."
+      uca-type: providing
+    links:
+      - type: issued-by
+        target: CTRL-001
+      - type: leads-to-hazard
+        target: H-006
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: CC-006
+    type: controller-constraint
+    title: "The toolchain must pin a sound Rocq version or state the limit"
+    status: draft
+    description: "Inverts UCA-006."
+    fields:
+      constraint: "The toolchain must pin a Rocq version without published soundness bugs, or its README and release notes must name the version and this limit. Today only the second part holds."
+    links:
+      - type: constrains-controller
+        target: CTRL-001
+      - type: inverts-uca
+        target: UCA-006
+      - type: prevents
+        target: H-006
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: H-007
+    type: hazard
+    title: "A proved statement does not describe the code it is used for"
+    status: draft
+    description: "The rules check that a statement is proved, not that it says something about the shipped code. A proof about a hand-written model stays green when the Rust code changes. Only rocq-of-rust ties a proof to a Rust source, and only for the files it translates."
+    fields:
+      severity: critical
+    links:
+      - type: leads-to-loss
+        target: L-001
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: UCA-007
+    type: uca
+    title: "A passing proof test is taken as evidence about Rust code that the proof does not mention"
+    status: draft
+    description: "Leads to H-007."
+    fields:
+      context: "Consumers that prove statements about hand-written models and report them as proofs of the implementation."
+      uca-type: providing
+    links:
+      - type: issued-by
+        target: CTRL-001
+      - type: leads-to-hazard
+        target: H-007
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
+  - id: CC-007
+    type: controller-constraint
+    title: "Documentation must not present a passing proof test as evidence about the code"
+    status: draft
+    description: "Inverts UCA-007."
+    fields:
+      constraint: "README and release notes must state that a passing test does not show that the statement describes the code. The rules cannot detect it; the consumer has to review the statement or prove about the translated code."
+    links:
+      - type: constrains-controller
+        target: CTRL-001
+      - type: inverts-uca
+        target: UCA-007
+      - type: prevents
+        target: H-007
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-23T14:20:59Z
+
   - id: UCA-010
     type: uca
     title: "FP error bound accepted although it rests on a hypothesis that Gappa added"
