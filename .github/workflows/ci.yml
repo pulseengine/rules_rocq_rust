@@ -120,7 +120,7 @@ jobs:
     - name: Run tests
       run: |
         echo "Running all tests..."
-        bazel test //examples/rust_to_rocq:all //examples/assumptions_check:all //examples/interval_proof:all //tests:all --test_output=errors
+        bazel test //examples/rust_to_rocq:all //examples/assumptions_check:all //examples/interval_proof:all //examples/gappa_proof:all //tests:all --test_output=errors
         echo "All tests passed"
 
     - name: Assumptions checker tests (real coqc, negative controls)
@@ -164,6 +164,16 @@ jobs:
         fi
         echo "$out" | grep -q '^  planted_admitted: planted_admitted$' || { echo "::error::build failed, but not on the planted lemma"; exit 1; }
         echo "planted control failed as required (exit $rc)"
+
+    # ci-controls.toml: gappa-bound.
+    - name: Planted control - false Gappa bound must fail
+      run: |
+        cp -R ci-controls/gappa-bound/. .
+        set +e; out=$(bazel build //examples/gappa_proof/planted:bound 2>&1); rc=$?; set -e
+        rm -rf examples/gappa_proof/planted
+        echo "$out" | tail -20
+        if [ "$rc" -eq 0 ]; then echo "::error::gappa_proof accepted the planted bound"; exit 1; fi
+        grep -qF "so the bound in bound.gappa is not proved" <<<"$out" || { echo "::error::build failed, but not on the planted bound"; exit 1; }
 
     # Last in the job: it re-analyzes with an overridden toolchain repo.
     # ci-controls.toml: dangling-coqc.

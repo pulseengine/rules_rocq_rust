@@ -22,6 +22,10 @@ def gappa_proof(name, src, deps = [], extra_flags = [], visibility = None):
     emitted proof term with `rocq_library`, so the target fails exactly like
     any other Rocq proof if the kernel rejects what Gappa produced.
 
+    The emitted proof must not assume anything beyond the `.gappa` statement:
+    the target fails if it declares a hypothesis, for example for a rewriting
+    hint (`a -> b;`).
+
     Args:
         name: name of the resulting rocq_library target.
         src: the `.gappa` input file.
@@ -36,7 +40,13 @@ def gappa_proof(name, src, deps = [], extra_flags = [], visibility = None):
         name = name + "_gen",
         srcs = [src],
         outs = [generated],
-        cmd = "$(location @rocq_gappa_bin//:gappa) -Bcoq $(location %s) > $@" % src,
+        cmd = """
+$(location @rocq_gappa_bin//:gappa) -Bcoq $(location %s) > $@
+if grep -E '^[[:space:]]*(Hypothes[ie]s|Axioms?|Parameters?|Conjecture|Context)' $@ >&2; then
+  echo "gappa_proof: FAILED -- Gappa took the line above as given, so the bound in %s is not proved. Remove the rewriting hint it comes from." >&2
+  exit 1
+fi
+""" % (src, src),
         tools = ["@rocq_gappa_bin//:gappa"],
     )
     rocq_library(

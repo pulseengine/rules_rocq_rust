@@ -35,6 +35,8 @@ artifacts:
     links:
       - type: constraint-satisfies
         target: CC-002
+      - type: constraint-satisfies
+        target: CC-010
 
   - id: DD-002
     type: design-decision

@@ -1,0 +1,7 @@
+load("@rules_rocq_rust//rocq:defs.bzl", "gappa_proof")
+
+# Must fail the build.
+gappa_proof(
+    name = "bound",
+    src = "bound.gappa",
+)
