@@ -169,3 +169,75 @@ run = "ci-controls/release-not-on-main/run.sh"
 plant = "ci-controls/release-not-on-main"
 expect = "fail"
 stderr_or_stdout_matches = "so it must not be released"
+
+[[control]]
+id = "release-tag-branch"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh branch"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "is not an exact version tag"
+
+[[control]]
+id = "release-tag-short"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh short"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "is not an exact version tag"
+
+[[control]]
+id = "release-tag-suffix"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh suffix"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "is not an exact version tag"
+
+[[control]]
+id = "release-tag-missing"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh missing"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "there is no tag v1.2.3 on origin"
+
+[[control]]
+id = "release-tag-moved"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh moved"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "this run builds"
+
+[[control]]
+id = "release-tag-branch-same-name"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh branch-same-name"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "this run builds"
+
+[[control]]
+id = "release-tag-published"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh published"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "is already published"
+
+[[control]]
+id = "release-tag-unlisted"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh unlisted"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "cannot list the releases"
+
+[[control]]
+id = "release-tag-unreadable"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh unreadable"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "cannot read the releases"

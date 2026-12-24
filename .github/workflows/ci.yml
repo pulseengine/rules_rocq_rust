@@ -113,6 +113,11 @@ jobs:
     # no coqc, and rocq_library degrades to source-only. 3 of 3 warm restores
     # failed (2026-11-13..15); a cold run takes about 3 min.
 
+    # ci-controls.toml: release-tag-*. release.yml runs only on a tag, so its
+    # check is tested here on every pull request, without reaching GitHub.
+    - name: Planted controls - wrong tags and a published release must fail
+      run: ci-controls/release-tag/run.sh all
+
     - name: Build rocq-of-rust (hermetic rules_rust build)
       run: |
         echo "Building rocq-of-rust and the RocqOfRust library..."
