@@ -299,3 +299,42 @@ jobs:
 
     - name: Check doc claims against evidence
       run: python3 tools/claim_check.py claims.yaml
+
+  # release.yml runs only on a tag, so the checks it starts with run here on
+  # every pull request, on the same image. Builds and publishes nothing.
+  release-checks:
+    name: Release Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0 # the check of main needs its history
+
+    - name: Release notes of the version in MODULE.bazel, and main itself, pass
+      run: |
+        version=$(sed -n 's/^    version = "\(.*\)",$/\1/p' MODULE.bazel | head -1)
+        tools/release_notes.sh "$version"
+        tools/release_on_main.sh refs/remotes/origin/main
+
+    # ci-controls.toml: release-version, release-not-on-main,
+    # release-already-published. The last one asks GitHub, as a release does.
+    - name: Planted controls - each must fail with its own message
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        expect_fail() {
+          local id="$1" msg="$2" out rc; shift 2
+          set +e; out=$("$@" 2>&1); rc=$?; set -e
+          echo "$out"
+          if [ "$rc" -eq 0 ]; then echo "::error::$id: the check passed on the planted fault"; exit 1; fi
+          grep -qF -- "$msg" <<<"$out" || { echo "::error::$id: failed, but not on the planted fault"; exit 1; }
+        }
+        expect_fail release-version "the release is 0.0.0-planted" tools/release_notes.sh 0.0.0-planted
+        expect_fail release-not-on-main "so it must not be released" ci-controls/release-not-on-main/run.sh
+        expect_fail release-already-published "v0.1.0 is already published" \
+          tools/release_tag_check.sh refs/tags/v0.1.0 "$(git rev-parse 'v0.1.0^{commit}')"

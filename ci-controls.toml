@@ -195,6 +195,13 @@ expect = "fail"
 stderr_or_stdout_matches = "so it must not be released"
 
 [[control]]
+id = "release-already-published"
+check = "Release Checks"
+run = "tools/release_tag_check.sh refs/tags/v0.1.0 6a8da0bd30b5f80f811acefbf6ac5740a08d4a8c"
+expect = "fail"
+stderr_or_stdout_matches = "v0.1.0 is already published"
+
+[[control]]
 id = "release-tag-branch"
 check = "Test Release"
 run = "ci-controls/release-tag/run.sh branch"

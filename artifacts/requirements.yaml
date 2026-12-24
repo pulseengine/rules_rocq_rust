@@ -510,7 +510,7 @@ artifacts:
     type: verification
     title: "Release checks refuse wrong tags, commits and versions"
     status: implemented
-    description: "Eleven cases against a scratch repository, two of which must pass, and the controls release-version and release-not-on-main. The release workflow itself runs only on a tag."
+    description: "Eleven cases against a scratch repository, two of which must pass, and the controls release-version, release-not-on-main and release-already-published, which also run on every pull request (Release Checks). The publishing step itself runs only on a tag."
     fields:
       method: automated-test
       test-location: "ci-controls/release-tag/run.sh; ci-controls/release-not-on-main; tools/release_notes.sh"
