@@ -19,6 +19,14 @@ expect = "fail"
 stderr_or_stdout_matches = "  planted_admitted: planted_admitted"
 
 [[control]]
+id = "gappa-bound"
+check = "Build Example (Linux)"
+run = "bazel build //examples/gappa_proof/planted:bound"
+plant = "ci-controls/gappa-bound"
+expect = "fail"
+stderr_or_stdout_matches = "so the bound in bound.gappa is not proved"
+
+[[control]]
 id = "dangling-coqc"
 check = "Build Example (Linux)"
 run = "ci-controls/dangling-coqc/run.sh"
