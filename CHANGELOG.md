@@ -65,11 +65,14 @@ its `srcs`.
 - rocq-of-rust builds from scratch on macOS 27.3, which refuses the stripped
   procedural-macro libraries of an optimized build (#88).
 - The gappalib-coq and smpl sources are pinned by SHA-256, smpl by commit (#82).
+- A `rocq_library` whose dep has another `include_path` in the same package tells
+  its dependents the prefix that Rocq really used, the one of the dep.
 - `RocqInfo.compiled` contains the files of all dependencies (#53).
 
 ### Changed
 
 - rocq-of-rust is built by rules_rust with a pinned nightly compiler. No Rust
   installation is needed on the host.
-- `rocq.toolchain` refuses a `version` it does not know. It used 9.0 before.
+- `rocq.toolchain` accepts only `version = "9.0"`. The libraries are built for
+  that version. An unknown version was replaced by 9.0 without a message.
 - `rocq_library` needs `python3` on the machine that runs the build.

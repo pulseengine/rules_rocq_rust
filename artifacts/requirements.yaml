@@ -405,7 +405,7 @@ artifacts:
     description: "See decision and rationale."
     fields:
       decision: "tools/claim_check.py requires the sentences in README and CHANGELOG that name the Rocq version, its known kernel bugs and the gap between statement and code."
-      rationale: "Neither limit can be tested from inside the rules, so the only control is that consumers are told. Rocq 9.2.1 fixes the known bugs; the upgrade is planned as its own release."
+      rationale: "Neither limit can be tested from inside the rules, so the only control is that consumers are told. Rocq 9.2.1 fixes many of the known bugs, not all; the upgrade is planned as its own release."
       alternatives: "Upgrade to 9.2.1 within 0.2.0: rejected by the maintainers, so that the upgrade can be tested by consumers on its own."
     links:
       - type: satisfies

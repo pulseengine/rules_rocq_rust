@@ -18,7 +18,7 @@ _RocqToolchainTag = tag_class(
     doc = "Tags for defining Rocq toolchains",
     attrs = {
         "version": attr.string(
-            doc = "Rocq/Coq version to use (e.g., '9.0', '8.20')",
+            doc = "Rocq/Coq version to use ('9.0')",
             default = "9.0",
         ),
         "strategy": attr.string(
@@ -40,16 +40,11 @@ _RocqToolchainTag = tag_class(
 def _get_rocq_attr(version):
     """Map Rocq/Coq version to nixpkgs attribute path."""
     version_map = {
+        # The other libraries are built for this version only.
         "9.0": "coq_9_0",
-        "8.20": "coq_8_20",
-        "8.19": "coq_8_19",
-        "8.18": "coq_8_18",
-        "8.17": "coq_8_17",
-        "8.16": "coq_8_16",
-        "latest": "coq",
     }
     if version not in version_map:
-        fail("rocq.toolchain: unknown version \"{}\". Use one of: {}.".format(version, ", ".join(version_map.keys())))
+        fail("rocq.toolchain: version \"{}\" is not available. Use: {}.".format(version, ", ".join(version_map.keys())))
     return version_map[version]
 
 # BUILD file content for the main Rocq toolchain package

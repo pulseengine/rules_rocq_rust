@@ -48,6 +48,10 @@ instead (see `.github/workflows/ci.yml`): CI runners are fresh ephemeral VMs on 
 self-healing daemon that matters on a long-lived dev machine has nothing to persist across and
 nothing to repair.
 
+### Python 3 (Required)
+
+The machine that runs the build needs `python3` on its `PATH`.
+
 Rust is not needed on the host: rocq-of-rust is built with its own pinned nightly compiler.
 
 ## Quick Start
@@ -89,7 +93,19 @@ impl Point {
 }
 ```
 
-### 3. Add BUILD.bazel
+### 3. State and prove something about it
+
+```coq
+(* point_proofs.v *)
+Require Import RocqOfRust.RocqOfRust.
+Require Import point.
+
+Theorem origin_succeeds :
+  exists v : Value.t, Impl_point_Point.origin [] [] [] = LowM.Pure (inl v).
+Proof. eexists. reflexivity. Qed.
+```
+
+### 4. Add BUILD.bazel
 
 ```starlark
 load("@rules_rocq_rust//coq_of_rust:defs.bzl", "rocq_rust_verified_library")
@@ -109,7 +125,7 @@ rocq_library(
 )
 ```
 
-### 4. Build and verify
+### 5. Build and verify
 
 ```bash
 bazel build //:point_proofs
@@ -126,7 +142,7 @@ toolchain without `coqc`, the build fails; there is no source-only fallback.
 |-----------|-------------|
 | `srcs` | Rocq source files (`.v`) |
 | `deps` | Dependencies on other `rocq_library` targets |
-| `include_path` | Logical path for this library (default: package path) |
+| `include_path` | Logical path for this library (default: package path). If a dep in the same package has another one, that one is used |
 | `extra_flags` | Extra flags passed to coqc |
 
 ### coq_of_rust_library
@@ -300,7 +316,7 @@ that `coq_of_rust_library` translated.
 Some honest setups fail as well, because the test cannot be sure of them:
 
 - a package and its subpackage in one test, or two targets of one package with
-  different `include_path`s: use one test for each;
+  different `include_path`s, neither of which depends on the other: use one test for each;
 - an axiom that a sealed module hides, or whose full path fits two files: it
   cannot be allowed;
 - a functor applied to an alias or an `Include` copy of a module that declares an

@@ -28,6 +28,34 @@ rocq_assumptions_test(
     deps = [":clean"],
 )
 
+# A dep with another `include_path` in the same package decides the prefix.
+rocq_library(
+    name = "renamed",
+    srcs = ["renamed.v"],
+    include_path = "Renamed",
+)
+
+rocq_library(
+    name = "uses_renamed",
+    srcs = ["uses_renamed.v"],
+    deps = [":renamed"],
+)
+
+rocq_library(
+    name = "uses_both",
+    srcs = ["uses_both.v"],
+    deps = [":uses_renamed"],
+)
+
+rocq_assumptions_test(
+    name = "renamed_assumptions_test",
+    deps = [
+        ":renamed",
+        ":uses_both",
+        ":uses_renamed",
+    ],
+)
+
 # Needs OCAMLPATH in the audit action, not only in the compile action.
 rocq_library(
     name = "plugin",

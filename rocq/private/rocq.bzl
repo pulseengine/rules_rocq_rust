@@ -115,6 +115,7 @@ def _rocq_library_impl(ctx):
     # Output directory will contain the compiled .vo files
     # Use the first declared output's directory as the output path
     output_dir = None
+    own_logical_path = logical_path
 
     # Compile each .v file to .vo
     # Preserve relative path structure from source to maintain module hierarchy
@@ -167,6 +168,13 @@ def _rocq_library_impl(ctx):
                     output_dir = vo_file.dirname
             else:
                 output_dir = vo_file.dirname
+
+            # If a dep already maps this directory, coqc compiles the sources
+            # under the prefix of that dep (of the last one, if several do; see
+            # the self `-Q` below). Dependents must use the same prefix.
+            for phys_path, log_path in include_paths:
+                if phys_path == output_dir:
+                    own_logical_path = log_path
 
         # Build coqc arguments
         args = ctx.actions.args()
@@ -299,7 +307,7 @@ def _rocq_library_impl(ctx):
     # Dependents need to find our .vo files with proper logical path mapping
     # With -Q dir prefix: file dir/Foo.vo is found as prefix.Foo
     if output_dir:
-        this_include_paths = include_paths + [(output_dir, logical_path)]
+        this_include_paths = include_paths + [(output_dir, own_logical_path)]
     else:
         this_include_paths = include_paths
 
