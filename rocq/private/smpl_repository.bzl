@@ -25,7 +25,9 @@ pkgs.stdenv.mkDerivation {
   pname = "smpl";
   version = "rocq-9.0";
 
-  src = ./.;
+  # A fixed name: without it Nix takes the folder name, and refuses the `~`
+  # that Bazel 7 puts into repository names.
+  src = builtins.path { path = ./.; name = "smpl-source"; };
 
   nativeBuildInputs = [
     coq
