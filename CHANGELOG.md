@@ -52,7 +52,8 @@ its `srcs`.
   proof that is not on its allowlist (#45). It refuses sources and compiler
   flags that switch kernel checks off, and libraries that are not declared.
 - Floating-point error bounds with Flocq, Gappa and Coq-Interval
-  (`gappa_proof`, `rocq_interval_proof`), switched on or off separately from the
+  (`gappa_proof`, `rocq_interval_proof`). `gappa_proof` refuses a rewriting hint
+  that Gappa takes as given. The packages are switched on or off separately from the
   rocq-of-rust libraries by `with_fp_proof_deps` (#37, #51).
 
 ### Fixed

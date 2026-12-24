@@ -39,7 +39,7 @@ artifacts:
       verification-criteria: >
         A Gappa bound and a Coq-Interval bound each pass only after Rocq has
         compiled the proof term; an `Admitted` lemma in an interval proof fails
-        the assumptions audit.
+        the assumptions audit; a Gappa bound that rests on a rewriting hint fails.
     links:
       - type: constraint-satisfies
         target: CC-002
@@ -454,10 +454,10 @@ artifacts:
     type: verification
     title: "Gappa and Coq-Interval proofs are compiled by Rocq"
     status: implemented
-    description: "//examples/gappa_proof:all and //examples/interval_proof:all, and the control interval-admitted, which must fail."
+    description: "//examples/gappa_proof:all and //examples/interval_proof:all, and the controls interval-admitted and gappa-bound, which must fail."
     fields:
       method: automated-test
-      test-location: "examples/gappa_proof; examples/interval_proof; ci-controls/interval-admitted"
+      test-location: "examples/gappa_proof; examples/interval_proof; ci-controls/interval-admitted; ci-controls/gappa-bound"
     links:
       - type: verifies
         target: REQ-002

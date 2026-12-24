@@ -266,7 +266,9 @@ reported. List that target in `deps` too. The same holds for a file that only
 re-exports others: next to declarations of its own target it passes, and the
 files it re-exports are not audited. A target that `select()` leaves out of
 `deps` is not audited, and Bazel reports an incompatible test as skipped, not
-as failed. If you write your own rule that returns `RocqInfo`, the test relies
+as failed. Bazel also runs no audit, and exits 0, for a `manual` test behind a
+wildcard, for one that a tag filter removes together with `--build_tests_only`,
+and with `--output_groups=none`. If you write your own rule that returns `RocqInfo`, the test relies
 on it to name all of its files.
 
 A kernel check that is off while a module is included or applied leaves no trace
