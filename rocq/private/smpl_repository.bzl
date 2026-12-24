@@ -105,61 +105,11 @@ def _smpl_source_impl(repository_ctx):
     build_result = nix_build_library(repository_ctx, nix_build, nixpkgs_commit)
 
     if build_result.return_code != 0:
-        print("nix-build failed: {}".format(build_result.stderr))
-
-        # Fall back to trying with system rocqc/coqc
-        _try_system_build(repository_ctx)
-        return
+        # No fallback: a coqc from the host may be another version than the toolchain's.
+        fail("smpl: nix-build failed: {}".format(build_result.stderr))
 
     require_compiled(repository_ctx, "smpl", "smpl/Smpl.vo")
     _generate_nix_build(repository_ctx)
-
-def _try_system_build(repository_ctx):
-    """Try building with system rocqc/coqc."""
-    rocqc = repository_ctx.which("rocqc")
-    if not rocqc:
-        rocqc = repository_ctx.which("coqc")
-
-    if not rocqc:
-        repository_ctx.report_progress("rocqc/coqc not found, exposing sources only")
-        _generate_sources_only_build(repository_ctx)
-        return
-
-    coqbin = str(rocqc.dirname) + "/"
-    repository_ctx.report_progress("Building smpl with {}".format(rocqc))
-
-    # Generate Makefile.coq
-    makefile_result = repository_ctx.execute(
-        [str(rocqc.dirname) + "/rocq", "makefile", "-f", "_CoqProject", "-o", "Makefile.coq"],
-        timeout = 60,
-        environment = {"COQBIN": coqbin},
-    )
-
-    if makefile_result.return_code != 0:
-        makefile_result = repository_ctx.execute(
-            [str(rocqc.dirname) + "/coq_makefile", "-f", "_CoqProject", "-o", "Makefile.coq"],
-            timeout = 60,
-            environment = {"COQBIN": coqbin},
-        )
-
-    if makefile_result.return_code != 0:
-        print("Failed to generate Makefile.coq: {}".format(makefile_result.stderr))
-        _generate_sources_only_build(repository_ctx)
-        return
-
-    build_result = repository_ctx.execute(
-        ["make", "-j4"],
-        timeout = 300,
-        environment = {"COQBIN": coqbin},
-    )
-
-    if build_result.return_code != 0:
-        print("Failed to build smpl: {}".format(build_result.stderr))
-        _generate_sources_only_build(repository_ctx)
-        return
-
-    repository_ctx.report_progress("smpl built successfully")
-    _generate_compiled_build(repository_ctx)
 
 def _generate_sources_only_build(repository_ctx):
     """Generate BUILD.bazel exposing only sources (when compilation fails)."""
@@ -180,45 +130,6 @@ filegroup(
 filegroup(
     name = "all_sources",
     srcs = [":theories", ":src", "_CoqProject", "Makefile"],
-)
-'''
-    repository_ctx.file("BUILD.bazel", build_content)
-
-def _generate_compiled_build(repository_ctx):
-    """Generate BUILD.bazel exposing compiled smpl."""
-    build_content = '''# Generated BUILD.bazel for smpl (compiled)
-# smpl is a Coq/Rocq ML plugin with compiled .vo and .cmxs files
-
-package(default_visibility = ["//visibility:public"])
-
-# Compiled theory files (.vo)
-filegroup(
-    name = "compiled",
-    srcs = glob([
-        "theories/**/*.vo",
-        "theories/**/*.glob",
-    ]),
-)
-
-# ML plugin (compiled .cmxs)
-filegroup(
-    name = "plugin",
-    srcs = glob(["src/**/*.cmxs"]),
-)
-
-# All compiled artifacts
-filegroup(
-    name = "smpl",
-    srcs = [
-        ":compiled",
-        ":plugin",
-    ],
-)
-
-# Source files (for reference)
-filegroup(
-    name = "theories_src",
-    srcs = glob(["theories/**/*.v"]),
 )
 '''
     repository_ctx.file("BUILD.bazel", build_content)

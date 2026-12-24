@@ -10,7 +10,8 @@ for link in "$@"; do
   store_path=$(readlink "$link") || { echo "error: $link is not a link"; exit 1; }
   [ -e "$store_path" ] || { echo "error: $link points to missing $store_path"; exit 1; }
   repo=$(cd "$(dirname "$link")" && pwd -P)
-  if nix-store --query --roots "$store_path" 2>/dev/null | grep -qF "$repo/"; then
+  roots=$(nix-store --query --roots "$store_path")
+  if grep -qF "$repo/" <<<"$roots"; then
     echo "ok: $link has a root in its repository"
   else
     echo "error: $link has no garbage-collection root in its repository: $store_path"

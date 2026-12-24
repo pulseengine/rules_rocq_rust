@@ -48,17 +48,7 @@ instead (see `.github/workflows/ci.yml`): CI runners are fresh ephemeral VMs on 
 self-healing daemon that matters on a long-lived dev machine has nothing to persist across and
 nothing to repair.
 
-### Rust Nightly (Linux only)
-
-On Linux, rocq-of-rust requires Rust nightly with rustc internals:
-
-```bash
-rustup toolchain install nightly-2024-12-07
-rustup component add rustc-dev rust-src --toolchain nightly-2024-12-07
-export LIBRARY_PATH="$(rustc +nightly-2024-12-07 --print sysroot)/lib:$LIBRARY_PATH"
-```
-
-On macOS, Nix provides the complete Rust toolchain automatically.
+Rust is not needed on the host: rocq-of-rust is built with its own pinned nightly compiler.
 
 ## Quick Start
 
@@ -78,24 +68,6 @@ rocq = use_extension("@rules_rocq_rust//rocq:extensions.bzl", "rocq")
 rocq.toolchain()
 use_repo(rocq, "rocq_toolchains", "rocq_stdlib", "rocq_coqutil", "rocq_hammer", "rocq_hammer_tactics", "rocq_smpl")
 register_toolchains("@rocq_toolchains//:all")
-
-# rocq-of-rust is built hermetically with rules_rust, so a consuming module
-# must also instantiate the hermetic Rust nightly toolchain and the
-# third-party crate set (see docs/rules_rust-migration.md).
-bazel_dep(name = "rules_rust", version = "0.70.0")
-
-rust_nightly = use_extension("@rules_rocq_rust//coq_of_rust:extensions.bzl", "rust_nightly_toolchain")
-rust_nightly.toolchain(rust_nightly = "nightly-2024-12-07")
-use_repo(rust_nightly, "rocq_of_rust_rust_nightly")
-register_toolchains("@rocq_of_rust_rust_nightly//:rust_nightly")
-
-crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
-crate.from_cargo(
-    name = "rocq_of_rust_crates",
-    cargo_lockfile = "@rules_rocq_rust//coq_of_rust/cargo:Cargo.lock",
-    manifests = ["@rules_rocq_rust//coq_of_rust/cargo:Cargo.toml"],
-)
-use_repo(crate, "rocq_of_rust_crates")
 
 # Configure rocq-of-rust
 rocq_of_rust = use_extension("@rules_rocq_rust//coq_of_rust:extensions.bzl", "rocq_of_rust")
@@ -214,20 +186,6 @@ vulnerability.
 | macOS x86_64 | Supported |
 | macOS aarch64 | Supported |
 
-## Troubleshooting
-
-### "unable to find library -lLLVM-19-rust-*" (Linux)
-
-```bash
-export LIBRARY_PATH="$(rustc +nightly-2024-12-07 --print sysroot)/lib:$LIBRARY_PATH"
-```
-
-### "rustc-dev component not found"
-
-```bash
-rustup component add rustc-dev rust-src --toolchain nightly-2024-12-07
-```
-
 ## Examples
 
 See `examples/rust_to_rocq/` for a complete working example:
@@ -325,7 +283,7 @@ indirectly.
 The pinned Rocq 9.0.1 has publicly known kernel bugs that a deliberately written
 proof can use to prove `False`
 ([upstream list](https://github.com/rocq-prover/rocq/blob/master/dev/doc/critical-bugs.md)).
-`rocqchk` 9.0.1 has them too, so this test cannot notice such a proof. An update is
+`rocqchk` 9.0.1 has most of them too, so this test can miss such a proof. An update is
 planned.
 
 The test protects against mistakes. Against a deliberately deceptive project,

@@ -1,6 +1,6 @@
 # Migrating the `rocq-of-rust` toolchain to `rules_rust`
 
-Status: **planned** — design accepted, implementation staged.
+Status: **done** in 0.2.0. This page is the design as it was planned; "currently" means before 0.2.0.
 Tracking: pulseengine/rules_rocq_rust epic issue (see "Stages" below).
 
 ## Motivation

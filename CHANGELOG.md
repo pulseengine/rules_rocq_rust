@@ -6,8 +6,8 @@ All proofs are checked by Rocq 9.0.1.
 
 ### Known limits
 
-- Rocq 9.0.1 has publicly known kernel bugs that Rocq 9.2.1 fixes. The README
-  says what that means for `rocq_assumptions_test`.
+- Rocq 9.0.1 has publicly known kernel bugs. Rocq 9.2.1 fixes many of them. The
+  README says what that means for `rocq_assumptions_test`.
 - `rocq_assumptions_test` protects against mistakes. The final version resisted
   one independent attack on the Rocq side. One on the Bazel side found gaps,
   which are repaired or listed in the README; it was not repeated afterwards.
@@ -18,6 +18,17 @@ All proofs are checked by Rocq 9.0.1.
 
 In 0.1.0, `rocq_library` and `rocq_proof_test` pass without compiling any proof
 if the Rocq toolchain provides no `coqc`. Since 0.2.0 the build fails (#60).
+`rocq_proof_test` also fails without `deps`, and if no dep compiles a file in
+its `srcs`.
+
+### Upgrade from 0.1.0: MODULE.bazel
+
+- In `use_repo(rocq_of_rust, ...)`, replace `rocq_of_rust_source` with
+  `rocq_of_rust_build`.
+- The Nix package set changed. If Rocq reports `inconsistent assumptions over
+  library Corelib.Init.Prelude`, old libraries are still in the output base. Run
+  `bazel fetch --force --repo=@rocq_stdlib --repo=@rocq_coqutil
+  --repo=@rocq_hammer --repo=@rocq_hammer_tactics`.
 
 ### Upgrade if you already use `rocq_assumptions_test` from main
 
@@ -30,6 +41,8 @@ if the Rocq toolchain provides no `coqc`. Since 0.2.0 the build fails (#60).
   than `-impredicative-set` and `-w`. `-impredicative-set` itself has to be
   listed in `allowed_axioms` if a proof needs it, which includes every proof
   that uses the rocq-of-rust library.
+- The test fails if a source behind `deps` contains the word `Checking`, `ML`,
+  `Elpi` or `elpi`, or a `Load` command. Comments count.
 - Every target in `deps` needs a declaration and sources of its own. Replace a
   target that only re-exports or groups others with the targets behind it.
 

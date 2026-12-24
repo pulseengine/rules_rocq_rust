@@ -36,18 +36,21 @@ def gappa_proof(name, src, deps = [], extra_flags = [], visibility = None):
         visibility: visibility for the resulting rocq_library target.
     """
     generated = name + "_generated.v"
+
+    # A Label, so that the workspace that calls this need not import the repository.
+    gappa = str(Label("@rocq_gappa_bin//:gappa"))
     native.genrule(
         name = name + "_gen",
         srcs = [src],
         outs = [generated],
         cmd = """
-$(location @rocq_gappa_bin//:gappa) -Bcoq $(location %s) > $@
+$(location %s) -Bcoq $(location %s) > $@
 if grep -E '^[[:space:]]*(Hypothes[ie]s|Axioms?|Parameters?|Conjecture|Context)' $@ >&2; then
   echo "gappa_proof: FAILED -- Gappa took the line above as given, so the bound in %s is not proved. Remove the rewriting hint it comes from." >&2
   exit 1
 fi
-""" % (src, src),
-        tools = ["@rocq_gappa_bin//:gappa"],
+""" % (gappa, src, src),
+        tools = [gappa],
     )
     rocq_library(
         name = name,
