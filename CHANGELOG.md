@@ -67,6 +67,8 @@ its `srcs`.
 - The gappalib-coq and smpl sources are pinned by SHA-256, smpl by commit (#82).
 - A `rocq_library` whose dep has another `include_path` in the same package tells
   its dependents the prefix that Rocq really used, the one of the dep.
+- The smpl and gappalib-coq sources build with Bazel 7, whose repository names
+  contain a `~` that Nix refuses.
 - `RocqInfo.compiled` contains the files of all dependencies (#53).
 
 ### Changed
