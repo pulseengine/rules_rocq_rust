@@ -9,8 +9,8 @@ All proofs are checked by Rocq 9.0.1.
 - Rocq 9.0.1 has publicly known kernel bugs that Rocq 9.2.1 fixes. The README
   says what that means for `rocq_assumptions_test`.
 - `rocq_assumptions_test` protects against mistakes. The final version resisted
-  one independent attack on the Rocq side; the Bazel side of the rule has not
-  been attacked independently.
+  one independent attack on the Rocq side. One on the Bazel side found gaps,
+  which are repaired or listed in the README; it was not repeated afterwards.
 - A passing test says that a statement is proved. It does not say that the
   statement describes your Rust code.
 

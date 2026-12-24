@@ -1,4 +1,4 @@
-# Demonstrates the Print Assumptions gate (issue #45, REQ-004, CC-003): a
+# Demonstrates the Print Assumptions gate (issue #45, REQ-003, CC-003): a
 # rocq_proof_test only proves the kernel accepted the proof SCRIPT -- it says
 # nothing about whether that script quietly rests on `Admitted` or a
 # project-local `Axiom`. rocq_assumptions_test closes that gap.

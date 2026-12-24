@@ -328,9 +328,13 @@ proof can use to prove `False`
 `rocqchk` 9.0.1 has them too, so this test cannot notice such a proof. An update is
 planned.
 
-The test protects against mistakes. Against a deliberately deceptive proof, only
-the Rocq side of this version was attacked independently; the Bazel rule side was
-not.
+The test protects against mistakes. Against a deliberately deceptive project,
+one independent attack on the Rocq side and one on the Bazel side were made. What
+they found is repaired or listed here; the repaired Bazel side was not attacked again.
+
+A passing test says that a statement is proved. It does not say that the
+statement describes your Rust code: read the statement, or prove it about code
+that `coq_of_rust_library` translated.
 
 Some honest setups fail as well, because the test cannot be sure of them:
 

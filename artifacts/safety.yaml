@@ -405,6 +405,122 @@ artifacts:
       model: claude-opus-5-6
       timestamp: 2026-12-23T14:20:59Z
 
+  - id: H-008
+    type: hazard
+    title: "The audit reports success although it never looked at a file behind its deps"
+    status: draft
+    description: "Found by an independent review of the Bazel side on 2026-12-24. Next to a clean target, a target that only re-exports an unproven file, one without declarations and one that only groups others passed, because only the sum over all deps was checked. Missing source scans of one target were covered by the scans of another, because they were counted, not matched. By reading, a replaced coqc or coqchk did not make Bazel run the audit again."
+    fields:
+      severity: critical
+    links:
+      - type: leads-to-loss
+        target: L-001
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: UCA-008
+    type: uca
+    title: "Assumptions audit reports PASS while a target or file behind deps was not judged"
+    status: draft
+    description: "Leads to H-008."
+    fields:
+      context: "Several targets in deps, one of which has no declarations, no sources or no source scans of its own; a rule outside this repository that returns RocqInfo; a toolchain whose programs changed since the audit was cached."
+      uca-type: providing
+    links:
+      - type: issued-by
+        target: CTRL-001
+      - type: leads-to-hazard
+        target: H-008
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: CC-008
+    type: controller-constraint
+    title: "The assumptions audit must judge each target in deps on its own"
+    status: draft
+    description: "Inverts UCA-008."
+    fields:
+      constraint: "The audit must fail for each target in deps that has no sources or no declarations of its own, and for each compiled project file behind deps that has no source scan, matched by path. Bazel must run it again if coqc or coqchk changes. README must state what it cannot notice: files re-exported by a target with declarations of its own, targets that select() leaves out, skipped tests, and files that a rule outside this repository does not name in RocqInfo."
+    links:
+      - type: constrains-controller
+        target: CTRL-001
+      - type: inverts-uca
+        target: UCA-008
+      - type: prevents
+        target: H-008
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: CTRL-002
+    type: controller
+    title: "Release workflow (release.yml)"
+    status: draft
+    description: "Tests the tagged commit and publishes the GitHub release that consumers pin."
+    fields:
+      controller-type: automated
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: H-009
+    type: hazard
+    title: "A release differs from what was reviewed and tested"
+    status: draft
+    description: "Consumers pin a released version and rely on its tests. The workflow could publish a commit that is not on main, a tag that was moved after the tests, or change a release that is already published, for example by `Re-run failed jobs`."
+    fields:
+      severity: critical
+    links:
+      - type: leads-to-loss
+        target: L-001
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: UCA-009
+    type: uca
+    title: "Release workflow publishes a commit that was not tested and merged, or changes a published release"
+    status: draft
+    description: "Leads to H-009."
+    fields:
+      context: "Any push of a tag, and any re-run of the workflow for an old tag."
+      uca-type: providing
+    links:
+      - type: issued-by
+        target: CTRL-002
+      - type: leads-to-hazard
+        target: H-009
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: CC-009
+    type: controller-constraint
+    title: "The release workflow must publish only a tested commit of main under a new, exact version tag"
+    status: draft
+    description: "Inverts UCA-009."
+    fields:
+      constraint: "Nothing may be published unless the ref is an exact version tag refs/tags/vX.Y.Z that names the tested commit on origin, the commit is on main, MODULE.bazel and CHANGELOG.md name the same version, the tests of the workflow passed, and no published release has the tag. If the list of releases cannot be read, nothing may be published."
+    links:
+      - type: constrains-controller
+        target: CTRL-002
+      - type: inverts-uca
+        target: UCA-009
+      - type: prevents
+        target: H-009
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
   - id: UCA-010
     type: uca
     title: "FP error bound accepted although it rests on a hypothesis that Gappa added"
