@@ -47,9 +47,28 @@ rocq_library(
     deps = [":uses_renamed"],
 )
 
+# `renamed` covers the parent directory and comes later in `deps`. It must not
+# change the prefix `Nested`.
+rocq_library(
+    name = "nested_base",
+    srcs = ["nested/nested_base.v"],
+    include_path = "Nested",
+)
+
+rocq_library(
+    name = "nested_user",
+    srcs = ["nested/nested_user.v"],
+    deps = [
+        ":nested_base",
+        ":renamed",
+    ],
+)
+
 rocq_assumptions_test(
     name = "renamed_assumptions_test",
     deps = [
+        ":nested_base",
+        ":nested_user",
         ":renamed",
         ":uses_both",
         ":uses_renamed",

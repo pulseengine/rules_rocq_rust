@@ -1,7 +1,7 @@
 """Module extensions for using rules_rocq with bzlmod.
 
 Provides Rocq/Coq toolchain setup using nixpkgs for hermetic builds.
-Supports Rocq 9.0.1+ and includes required external packages for rocq-of-rust.
+Provides Rocq 9.0.1 and includes required external packages for rocq-of-rust.
 
 This extension creates its own nixpkgs repository internally for bzlmod compatibility.
 """
@@ -347,6 +347,7 @@ def _rocq_impl(module_ctx):
         with_deps = False
         with_fp_deps = False
         for t in toolchains:
+            _get_rocq_attr(t.version)  # refuses an unknown version in any module
             if t.with_rocq_of_rust_deps:
                 with_deps = True
             if t.with_fp_proof_deps:

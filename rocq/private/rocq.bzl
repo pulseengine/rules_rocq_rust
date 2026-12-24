@@ -62,6 +62,15 @@ def _scan_source(ctx, src, vo_file):
     )
     return report
 
+def _load_path_order(include_paths):
+    """Orders `-Q` mappings so that every directory keeps its own prefix.
+
+    `-Q dir prefix` also maps every directory below `dir`, and the last mapping
+    of a directory wins. So parents come first. Mappings of the same directory
+    keep their order.
+    """
+    return sorted(include_paths, key = lambda mapping: len(mapping[0].split("/")))
+
 def _rocq_library_impl(ctx):
     """Compile Rocq .v files to .vo using coqc.
 
@@ -169,9 +178,9 @@ def _rocq_library_impl(ctx):
             else:
                 output_dir = vo_file.dirname
 
-            # If a dep already maps this directory, coqc compiles the sources
-            # under the prefix of that dep (of the last one, if several do; see
-            # the self `-Q` below). Dependents must use the same prefix.
+            # If a dep already maps this directory, use the prefix of that dep
+            # (of the last one, if several do). Otherwise the modules of the dep
+            # could not be found under their name.
             for phys_path, log_path in include_paths:
                 if phys_path == output_dir:
                     own_logical_path = log_path
@@ -199,38 +208,16 @@ def _rocq_library_impl(ctx):
                     args.add(lib_path)
                     args.add(logical_name)
 
-        # Add include paths from dependencies
-        # coqc -Q expects: -Q <physical_path> <logical_name>
-        dep_paths = {}  # Use dict as set
-        for phys_path, log_path in include_paths:
+        # The mappings of the dependencies and this target's own one, with the
+        # OUTPUT directory: Coq embeds the library name based on the -Q path at
+        # compile time, so it must be the path that is used to load the .vo.
+        # With -Q output_dir prefix, output_dir/Foo.vo is prefix.Foo. The
+        # include_path-aware output_dir (not vo_file.dirname) gives nested files
+        # like lib/lib.vo the name RocqOfRust.lib.lib.
+        for phys_path, log_path in _load_path_order(include_paths + [(output_dir, own_logical_path)]):
             args.add("-Q")
             args.add(phys_path)
             args.add(log_path)
-            dep_paths[phys_path] = True
-
-        # Add include path using OUTPUT directory (not source directory)
-        # Coq embeds the library name based on the -Q path at compile time
-        # So we must use the same path that will be used when loading the .vo
-        # With -Q output_dir prefix: file output_dir/Foo.vo is loaded as prefix.Foo
-        # Use the include_path-aware output_dir (not vo_file.dirname) so that
-        # nested files like lib/lib.vo get the correct logical path RocqOfRust.lib.lib
-        out_dir = output_dir if output_dir else vo_file.dirname
-
-        # coqc resolves overlapping `-Q dir prefix` mappings by deepest-ancestor
-        # match per source file, so adding a self `-Q` whose dir is a *parent*
-        # of a dep's `-Q` dir does not override the dep -- the dep's more
-        # specific mapping still wins for its own files. Only skip when a dep
-        # already maps this exact directory (where two `-Q`s with different
-        # prefixes for the same dir would be genuinely ambiguous).
-        #
-        # Without adding the self `-Q`, the compiled .vo gets no logical prefix
-        # (just the basename), which breaks `From <prefix> Require Import x`
-        # imports of generated files in root packages -- see the residual
-        # tracked in the rules_rust migration (Stage 4-fix follow-up).
-        if out_dir not in dep_paths:
-            args.add("-Q")
-            args.add(out_dir)
-            args.add(logical_path)
 
         # Add output directory
         args.add("-o", vo_file)
@@ -563,6 +550,7 @@ def _rocq_assumptions_test_impl(ctx):
     dep_coqcs = [getattr(dep[RocqInfo], "coqc", None) for dep in ctx.attr.deps if RocqInfo in dep]
     own_coqcs = [c for c in dep_coqcs if c]
     qflags = []
+    load_path = []
     toolchain_files = []
     env = {}
     if own_coqcs:
@@ -613,7 +601,7 @@ def _rocq_assumptions_test_impl(ctx):
             fail("rocq_assumptions_test: dep {} does not provide RocqInfo".format(dep.label))
         info = dep[RocqInfo]
         for phys, logical in info.include_paths:
-            qflags.append(phys + ":" + logical)
+            load_path.append((phys, logical))
             project_prefixes[logical] = True
         if not hasattr(info, "unaudited_flags") or not hasattr(info, "source_scans"):
             fail("rocq_assumptions_test: the rule of {} does not report its compiler flags and source scans.".format(dep.label))
@@ -665,6 +653,7 @@ def _rocq_assumptions_test_impl(ctx):
 
     args = ctx.actions.args()
     args.add("--coqc", coqc)
+    qflags += [phys + ":" + logical for phys, logical in _load_path_order(load_path)]
     for q in qflags:
         args.add("--qflag", q)
     for spec in module_specs:

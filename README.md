@@ -50,7 +50,7 @@ nothing to repair.
 
 ### Python 3 (Required)
 
-The machine that runs the build needs `python3` on its `PATH`.
+The machine that runs the build needs `python3` in `/usr/bin`.
 
 Rust is not needed on the host: rocq-of-rust is built with its own pinned nightly compiler.
 
@@ -142,7 +142,7 @@ toolchain without `coqc`, the build fails; there is no source-only fallback.
 |-----------|-------------|
 | `srcs` | Rocq source files (`.v`) |
 | `deps` | Dependencies on other `rocq_library` targets |
-| `include_path` | Logical path for this library (default: package path). If a dep in the same package has another one, that one is used |
+| `include_path` | Logical path for this library (default: package path). If the files of a dep are in the same output directory, the path of that dep is used, of the last one if there are several |
 | `extra_flags` | Extra flags passed to coqc |
 
 ### coq_of_rust_library
