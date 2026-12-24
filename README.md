@@ -306,7 +306,7 @@ planned.
 
 The test protects against mistakes. Against a deliberately deceptive project,
 one independent attack on the Rocq side and two rounds on the Bazel side were made.
-What they found is repaired or listed here. Still possible on purpose: a build action
+What they found is repaired or listed here, and the test has changed since. Still possible on purpose: a build action
 that runs without a sandbox can replace a compiled file before the audit reads it.
 
 A passing test says that a statement is proved. It does not say that the
