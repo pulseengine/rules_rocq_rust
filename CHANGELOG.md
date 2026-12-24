@@ -30,6 +30,8 @@ if the Rocq toolchain provides no `coqc`. Since 0.2.0 the build fails (#60).
   than `-impredicative-set` and `-w`. `-impredicative-set` itself has to be
   listed in `allowed_axioms` if a proof needs it, which includes every proof
   that uses the rocq-of-rust library.
+- Every target in `deps` needs a declaration and sources of its own. Replace a
+  target that only re-exports or groups others with the targets behind it.
 
 ### Added
 

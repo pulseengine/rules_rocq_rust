@@ -1,4 +1,5 @@
 load("@rules_rocq_rust//rocq:defs.bzl", "rocq_assumptions_test", "rocq_library", "rocq_proof_test")
+load(":provider.bzl", "group", "unscanned")
 
 [
     (
@@ -140,3 +141,37 @@ rocq_assumptions_test(
     name = "wiper_assumptions_test",
     deps = [":wiper"],
 )
+
+# Each of these would pass next to the clean `util` if the audit only looked at
+# all deps together: a target that only re-exports an unproven file, one that
+# only groups it, and one that hides that its source was never scanned.
+rocq_library(
+    name = "umbrella",
+    srcs = ["umbrella.v"],
+    deps = [":admitted"],
+)
+
+group(
+    name = "group",
+    dep = ":admitted",
+)
+
+unscanned(
+    name = "unscanned",
+    dep = ":switched",
+)
+
+[
+    rocq_assumptions_test(
+        name = name + "_assumptions_test",
+        deps = [
+            ":" + name,
+            ":util",
+        ],
+    )
+    for name in [
+        "group",
+        "umbrella",
+        "unscanned",
+    ]
+]

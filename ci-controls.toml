@@ -91,6 +91,30 @@ expect = "fail"
 stderr_or_stdout_matches = "planted/wiped.v:6: Checking"
 
 [[control]]
+id = "assumptions-umbrella"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:umbrella_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "found no declarations in @@//examples/assumptions_check/planted:umbrella"
+
+[[control]]
+id = "assumptions-group"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:group_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "planted:group has no sources of its own"
+
+[[control]]
+id = "assumptions-unscanned"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:unscanned_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "behind @@//examples/assumptions_check/planted:unscanned has no source scan"
+
+[[control]]
 id = "dangling-coqc"
 check = "Build Example (Linux)"
 run = "ci-controls/dangling-coqc/run.sh"

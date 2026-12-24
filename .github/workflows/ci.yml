@@ -206,7 +206,7 @@ jobs:
     - name: Planted control - Admitted theorem and added axiom must fail the assumptions audit
       run: |
         cp -R ci-controls/assumptions-unproven/. .
-        for c in "admitted|  planted_admitted: planted_admitted" "axiom|  planted_from_axiom: planted_axiom" "nested|  util.planted_nested: util.planted_nested" "outside|so it has no reliable module name and would go unchecked" "dotted|so Rocq gives it another module name and it would go unchecked" "switched|planted/switched.v:6: Checking" "flagged|planted:flagged: -unset" "wiper|planted/wiped.v:6: Checking"; do
+        for c in "admitted|  planted_admitted: planted_admitted" "axiom|  planted_from_axiom: planted_axiom" "nested|  util.planted_nested: util.planted_nested" "outside|so it has no reliable module name and would go unchecked" "dotted|so Rocq gives it another module name and it would go unchecked" "switched|planted/switched.v:6: Checking" "flagged|planted:flagged: -unset" "wiper|planted/wiped.v:6: Checking" "umbrella|found no declarations in @@//examples/assumptions_check/planted:umbrella" "group|planted:group has no sources of its own" "unscanned|behind @@//examples/assumptions_check/planted:unscanned has no source scan"; do
           name=${c%%|*}
           set +e
           out=$(bazel build "//examples/assumptions_check/planted:${name}_assumptions_test" 2>&1)

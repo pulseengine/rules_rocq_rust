@@ -405,6 +405,20 @@ class RealCoqcTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stderr)
         self.assertEqual(report["declarations_checked"], 0)
 
+    def test_each_target_needs_a_declaration(self):
+        # Next to a clean target, one that only re-exports an unproven file.
+        self.check("Bad", "Theorem bad : 0 = 1. Admitted.\n")
+        self.check("All", "Require Export P.Bad.\n")
+        module = ["--module", os.path.join(self.tmp, "M", "All.vo") + ":P"]
+        targets = ["--module-target", "//:clean", "--module-target", "//:all"]
+        proc, _ = self.check("Clean", _CLEAN, extra=module + targets)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("found no declarations in //:all. ", proc.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "Clean.marker")))
+        proc, _ = self.check("Clean", _CLEAN, extra=module + targets[:2])
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("--module and --module-target differ in number", proc.stderr)
+
     def test_allowlist_lets_named_axioms_through(self):
         # Axioms declared in the project are allowed by full path only.
         allowed = ["project:P.Allowed." + n for n in ("ex1", "d1", "l1", "t1", "cheat")]

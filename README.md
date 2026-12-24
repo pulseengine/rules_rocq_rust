@@ -272,8 +272,8 @@ anything beyond an explicit `allowed_axioms` list is load-bearing — an
 `Admitted` proof surfaces as an axiom named after the declaration itself, so it
 cannot hide. Declarations are enumerated from the compiled module
 (`Search _ inside`), so `Example`, `Definition … Admitted.`, `Local`/`#[local]`
-forms, nested modules and top-level `Axiom`s are all checked, and a target with
-no declarations fails rather than passing unmeasured:
+forms, nested modules and top-level `Axiom`s are all checked, and the test fails
+if any target in `deps` has no declarations, rather than passing it unmeasured:
 
 ```starlark
 load("@rules_rocq_rust//rocq:defs.bzl", "rocq_assumptions_test")
@@ -304,7 +304,12 @@ miss a kernel check that was switched off inside a proof. A proof that needs
 the logic, and together with some classical axioms it proves `False`. Known limit: only the
 files of the targets in `deps` are audited. A statement that mentions an
 unproven constant from another target, while its proof does not use it, is not
-reported. List that target in `deps` too.
+reported. List that target in `deps` too. The same holds for a file that only
+re-exports others: next to declarations of its own target it passes, and the
+files it re-exports are not audited. A target that `select()` leaves out of
+`deps` is not audited, and Bazel reports an incompatible test as skipped, not
+as failed. If you write your own rule that returns `RocqInfo`, the test relies
+on it to name all of its files.
 
 A kernel check that is off while a module is included or applied leaves no trace
 in the compiled file, and can prove `False`. So the test also reads the sources

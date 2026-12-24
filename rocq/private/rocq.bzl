@@ -578,6 +578,11 @@ def _rocq_assumptions_test_impl(ctx):
         if getattr(rocq_info, "ocaml_path", None):
             env["OCAMLPATH"] = rocq_info.ocaml_path
         toolchain_files.extend(getattr(rocq_info, "ocaml_plugin_files", None) or [])
+
+        # A replaced coqc or coqchk must run the audit again, not reuse a pass.
+        toolchain_files.append(coqc)
+        if getattr(rocq_info, "coq_tools", None):
+            toolchain_files.extend(rocq_info.coq_tools.to_list())
         if hasattr(rocq_info, "stdlib_path") and rocq_info.stdlib_path:
             qflags.append(rocq_info.stdlib_path + ":Stdlib")
         if hasattr(rocq_info, "extra_libs"):
@@ -591,6 +596,7 @@ def _rocq_assumptions_test_impl(ctx):
     source_scans = []
     scan_files = []
     module_specs = []
+    module_targets = []
     dep_vo_files = []
     project_prefixes = {}
 
@@ -608,6 +614,14 @@ def _rocq_assumptions_test_impl(ctx):
         source_scans.append(info.source_scans)
         for scan in info.source_scans.to_list():
             scan_files += [scan.report, scan.source]
+
+        # By path, not by number: the scans of one target must not make up for
+        # those that a custom rule left out. _scan_source puts the report next
+        # to the compiled file.
+        scanned = {scan.report.path: True for scan in info.source_scans.to_list()}
+        for vo in info.compiled.to_list() if info.compiled else []:
+            if vo.path[:-len(".vo")] + ".source_scan" not in scanned:
+                fail("rocq_assumptions_test: {} behind {} has no source scan, so a kernel check could be off in it unnoticed. Compile it with rocq_library.".format(vo.path, dep.label))
         if not info.include_paths:
             fail("rocq_assumptions_test: dep {} registered no include path -- cannot resolve its module name.".format(dep.label))
 
@@ -617,6 +631,8 @@ def _rocq_assumptions_test_impl(ctx):
         # directory: sub/a.v is <logical_path>.sub.a, not <logical_path>.a.
         self_phys, self_logical = info.include_paths[-1]
         own_sources = info.sources.to_list()
+        if not own_sources:
+            fail("rocq_assumptions_test: {} has no sources of its own, so nothing behind it would be checked. List the targets behind it in deps.".format(dep.label))
         own_vos = getattr(info, "own_compiled", None) or []
         if len(own_vos) != len(own_sources):
             fail("rocq_assumptions_test: {} has {} sources but {} compiled files of its own; some would go unchecked.".format(dep.label, len(own_sources), len(own_vos)))
@@ -630,6 +646,7 @@ def _rocq_assumptions_test_impl(ctx):
                     fail("rocq_assumptions_test: {} of {} has a dot in the name {}, so Rocq gives it another module name and it would go unchecked.".format(src.path, dep.label, repr(name)))
 
             # The checker insists on loading exactly this file.
+            module_targets.append(str(dep.label))
             module_specs.append(vo.path + ":" + ".".join([p for p in [self_logical] + subdirs if p]))
         if info.compiled:
             dep_vo_files.extend(info.compiled.to_list())
@@ -644,6 +661,8 @@ def _rocq_assumptions_test_impl(ctx):
         args.add("--qflag", q)
     for spec in module_specs:
         args.add("--module", spec)
+    for target in module_targets:
+        args.add("--module-target", target)
     args.add_all(depset(transitive = source_scans), before_each = "--scan", map_each = _scan_arg)
     args.add_all(depset(dep_vo_files), before_each = "--compiled")
     for prefix in project_prefixes:
@@ -712,5 +731,5 @@ rocq_assumptions_test = rule(
         ),
     },
     toolchains = ["@rules_rocq_rust//rocq:toolchain_type"],
-    doc = "Runs `Print Assumptions` on every declaration in `deps` (enumerated from the compiled modules); fails on any axiom or Admitted obligation not in `allowed_axioms`, and on a target with no declarations. Emits `<name>.assumptions.json` as machine-readable trusted-base evidence.",
+    doc = "Runs `Print Assumptions` on every declaration in `deps` (enumerated from the compiled modules); fails on any axiom or Admitted obligation not in `allowed_axioms`, and on every target in `deps` that has no declarations. Emits `<name>.assumptions.json` as machine-readable trusted-base evidence.",
 )

@@ -471,6 +471,12 @@ def main():
     ap.add_argument("--qflag", action="append", default=[], help="physical:logical pairs for -Q")
     ap.add_argument("--module", action="append", default=[], help="compiled file:logical_prefix pairs to audit")
     ap.add_argument(
+        "--module-target",
+        action="append",
+        default=[],
+        help="the target of each --module, in the same order; without it all modules count as one target",
+    )
+    ap.add_argument(
         "--scan",
         action="append",
         default=[],
@@ -520,6 +526,10 @@ def main():
 
     if not modules:
         sys.stderr.write("assumptions_check: FAILED -- no source modules in deps; nothing would be checked.\n")
+        return 1
+
+    if args.module_target and len(args.module_target) != len(modules):
+        sys.stderr.write("assumptions_check: FAILED -- --module and --module-target differ in number.\n")
         return 1
 
     if len(set(args.scan)) < len(modules):
@@ -594,6 +604,8 @@ def main():
         return driver_failed(proc, "enumeration")
 
     all_names = []
+    targets = args.module_target or [", ".join(modules)] * len(modules)
+    measured = set()  # targets with a declaration
     for i in range(len(modules)):
         out = os.path.join(workdir, "decls_{}.out".format(i))
         if not os.path.exists(out):
@@ -608,19 +620,25 @@ def main():
             for line in unparsed:
                 sys.stderr.write("  {}\n".format(line))
             return 1
+        if names:
+            measured.add(targets[i])
         for name in checked_names(names):
             if name not in all_names:
                 all_names.append(name)
 
-    if not all_names:
-        report = {"declarations_checked": 0, "theorems": {}}
+    # Each target, not the sum: next to a clean target, one that only re-exports
+    # unproven files would look checked.
+    empty = [t for t in dict.fromkeys(targets) if t not in measured]
+    if empty:
+        report = {"declarations_checked": len(all_names), "theorems": {}}
         with open(args.report_out, "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2)
         with open(args.driver_out, "w", encoding="utf-8") as f:
             f.write("\n".join(requires) + "\n")
         sys.stderr.write(
             "assumptions_check: FAILED -- found no declarations in {}. "
-            "Refusing to pass a target that was never measured.\n".format(", ".join(modules))
+            "Refusing to pass a target that was never measured. If it only re-exports other "
+            "files, list the targets that compile them in deps instead.\n".format(", ".join(empty))
         )
         return 1
 
