@@ -24,11 +24,20 @@ its `srcs`.
 ### Upgrade from 0.1.0: MODULE.bazel
 
 - In `use_repo(rocq_of_rust, ...)`, replace `rocq_of_rust_source` with
-  `rocq_of_rust_build`.
+  `rocq_of_rust_build`, and do the same in labels in your `BUILD` files.
 - The Nix package set changed. If Rocq reports `inconsistent assumptions over
   library Corelib.Init.Prelude`, old libraries are still in the output base. Run
   `bazel fetch --force --repo=@rocq_stdlib --repo=@rocq_coqutil
   --repo=@rocq_hammer --repo=@rocq_hammer_tactics`.
+
+### Upgrade from 0.1.0 if you have your own rule that reads `RocqInfo`
+
+- A library whose output directory is a parent of a dep's directory now keeps
+  its own prefix: a module that was compiled as `Correctness` is now
+  `proofs.Correctness`. Pass all `include_paths` as `-Q`, parent directories
+  first, because the last mapping of a directory wins.
+- `RocqInfo.compiled` contains the files of all dependencies. The files of the
+  target itself are in `own_compiled`.
 
 ### Upgrade if you already use `rocq_assumptions_test` from main
 

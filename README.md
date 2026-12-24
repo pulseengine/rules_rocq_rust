@@ -324,8 +324,7 @@ Some honest setups fail as well, because the test cannot be sure of them:
 - a source that has one of the words above as a name or in a comment;
 - a proof that relies on `Set Definitional UIP`: no `allowed_axioms` entry covers it;
 - one target that `deps` reaches in two configurations (through a transition);
-- a target that contains only notations or tactics: leave it out of `deps`;
-- some orders of `deps` when one target is in the root package: put it first.
+- a target that contains only notations or tactics: leave it out of `deps`.
 
 `deps` may also be `rocq_interval_proof` targets. Those are audited under the
 Coq-Interval environment's own coqc, so one test cannot mix them with
