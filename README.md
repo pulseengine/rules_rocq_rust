@@ -269,7 +269,7 @@ files it re-exports are not audited. A target that `select()` leaves out of
 as failed. Bazel also runs no audit, and exits 0, for a `manual` test behind a
 wildcard, for one that a tag filter removes together with `--build_tests_only`,
 and with `--output_groups=none`. If you write your own rule that returns `RocqInfo`, the test relies
-on it to name all of its files.
+on it to name all of its files and to scan the source that it really compiles.
 
 A kernel check that is off while a module is included or applied leaves no trace
 in the compiled file, and can prove `False`. So the test also reads the sources
@@ -289,8 +289,9 @@ proof can use to prove `False`
 planned.
 
 The test protects against mistakes. Against a deliberately deceptive project,
-one independent attack on the Rocq side and one on the Bazel side were made. What
-they found is repaired or listed here; the repaired Bazel side was not attacked again.
+one independent attack on the Rocq side and two rounds on the Bazel side were made.
+What they found is repaired or listed here. Still possible on purpose: a build action
+that runs without a sandbox can replace a compiled file before the audit reads it.
 
 A passing test says that a statement is proved. It does not say that the
 statement describes your Rust code: read the statement, or prove it about code
@@ -306,6 +307,8 @@ Some honest setups fail as well, because the test cannot be sure of them:
   inductive type: `rocqchk` 9.0.1 can crash on it;
 - a source that has one of the words above as a name or in a comment;
 - a proof that relies on `Set Definitional UIP`: no `allowed_axioms` entry covers it;
+- one target that `deps` reaches in two configurations (through a transition);
+- a target that contains only notations or tactics: leave it out of `deps`;
 - some orders of `deps` when one target is in the root package: put it first.
 
 `deps` may also be `rocq_interval_proof` targets. Those are audited under the
