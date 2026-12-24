@@ -48,7 +48,9 @@ def _get_rocq_attr(version):
         "8.16": "coq_8_16",
         "latest": "coq",
     }
-    return version_map.get(version, "coq_9_0")
+    if version not in version_map:
+        fail("rocq.toolchain: unknown version \"{}\". Use one of: {}.".format(version, ", ".join(version_map.keys())))
+    return version_map[version]
 
 # BUILD file content for the main Rocq toolchain package
 # Note: For Rocq 9.0+, the stdlib is a separate package (@rocq_stdlib)

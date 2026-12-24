@@ -84,6 +84,8 @@ _PREAMBLE = [
     # Search hides these name patterns by default; an Admitted lemma named
     # Private_foo would otherwise never be checked.
     'Remove Search Blacklist "_subproof" "_subterm" "Private_".',
+    # From Rocq 9.1 on, Search leaves out Local lemmas. 9.0 ignores this line.
+    "Unset Search Blacklist Locals.",
 ]
 
 # Marks an allowlist entry for something declared in the project, so that an

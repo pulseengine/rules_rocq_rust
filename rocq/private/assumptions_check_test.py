@@ -882,6 +882,15 @@ class RealCoqcTest(unittest.TestCase):
         proc, _ = self.check("Plain", "Module N. Module I.\n" + _CLEAN + "End I. End N.\n")
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
+    def test_local_lemma_that_uses_a_library_axiom_fails(self):
+        classic = "Stdlib.Logic.Classical_Prop.classic"
+        source = "{}Require {}.\n#[local] Lemma em : forall P : Prop, P \\/ ~ P. Proof. exact {}. Qed.\n".format(
+            _CLEAN, classic.rpartition(".")[0], classic
+        )
+        proc, _ = self.check("LocalLemma", source)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("  em: Classical_Prop.classic", proc.stderr)
+
     def test_search_blacklist_in_audited_file_fails(self):
         # Global entries carry over; #[export] ones do not, so the lemma is seen.
         for i, (attr, entry) in enumerate([("Global", "hidden_bad"), ("#[export]", "hidden_bad"), ("Global", "is empty")]):

@@ -71,4 +71,5 @@ its `srcs`.
 
 - rocq-of-rust is built by rules_rust with a pinned nightly compiler. No Rust
   installation is needed on the host.
+- `rocq.toolchain` refuses a `version` it does not know. It used 9.0 before.
 - `rocq_library` needs `python3` on the machine that runs the build.
