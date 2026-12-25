@@ -67,7 +67,7 @@ jobs:
       
     - name: Check markdown links
       # Advisory only: external link checks are inherently flaky, and the
-      # smithy self-hosted runner does not provide npm. The README-structure
+      # light runners of our own do not provide npm. The README-structure
       # check above is the blocking documentation gate.
       continue-on-error: true
       run: |

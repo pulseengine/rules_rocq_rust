@@ -14,24 +14,61 @@ RocqToolchainInfo = provider(
     },
 )
 
-def _find_lib_path(files, pattern, logical_name):
+# Libraries that become -Q mappings: attribute, folder in the package, Rocq name.
+_EXTRA_LIBS = [
+    ("coqutil", "/coqutil/", "coqutil"),
+    ("hammer", "/Hammer/", "Hammer"),
+    ("hammer_tactics", "/Hammer/", "Hammer"),  # separate package in nixpkgs
+    ("smpl", "/smpl/", "smpl"),
+    ("flocq", "/Flocq/", "Flocq"),
+    ("interval", "/Interval/", "Interval"),
+    ("coquelicot", "/Coquelicot/", "Coquelicot"),
+    ("gappalib", "/Gappa/", "Gappa"),
+]
+
+def _refetch_hint(label):
+    """Says why a toolchain repository can be empty, and how to repair it."""
+    return ("The Nix store path behind this repository is probably gone: a Nix clean-up " +
+            "or a restored Bazel cache leaves dangling links. Fetch it again with " +
+            "`bazel fetch --force --repo=@@{}`.").format(label.repo_name)
+
+def _require_files(ctx, attr_name, folder):
+    """Returns the files of a library attribute; fails if the library is missing.
+
+    An attribute that is not set returns an empty list. An attribute that is set
+    but has no file below `folder` would silently drop the library from the
+    toolchain, and proofs would fail later with an unrelated Rocq message.
+    """
+    target = getattr(ctx.attr, attr_name)
+    if not target:
+        return []
+    files = getattr(ctx.files, attr_name)
+    for f in files:
+        if folder in f.path:
+            return files
+    fail("rocq_toolchain_info {}: no {} files in {}. {}".format(ctx.label, folder.strip("/"), target.label, _refetch_hint(target.label)))
+
+def _find_lib_path(files, folder):
     """Find the base path for a library from its .vo files."""
     for f in files:
-        if pattern in f.path:
-            # Extract path up to and including the pattern
-            idx = f.path.find(pattern)
-            return f.path[:idx + len(pattern)]
+        idx = f.path.find(folder)
+        if idx >= 0:
+            return f.path[:idx + len(folder)]
     return ""
 
 def _rocq_toolchain_info_impl(ctx):
     """Create a RocqToolchainInfo provider for the toolchain."""
     coqc_files = ctx.files.coqc
     if not coqc_files:
-        fail("rocq_toolchain_info {}: no coqc in {} -- the toolchain repository has no bin/coqc (a dangling /nix/store link after a cache restore or Nix garbage collection leaves this state; refetch with `bazel fetch --force --repo=@rocq_toolchains`). Refusing to continue without a compiler (#60).".format(ctx.label, ctx.attr.coqc.label if ctx.attr.coqc else "the coqc attribute"))
+        fail("rocq_toolchain_info {}: no coqc in {} -- the toolchain repository has no bin/coqc. {} Refusing to continue without a compiler (#60).".format(
+            ctx.label,
+            ctx.attr.coqc.label if ctx.attr.coqc else "the coqc attribute",
+            _refetch_hint(ctx.attr.coqc.label if ctx.attr.coqc else ctx.label),
+        ))
     coqc = coqc_files[0]
 
     # Get stdlib files and compute the path
-    stdlib_files = ctx.files.stdlib
+    stdlib_files = _require_files(ctx, "stdlib", "/Stdlib/")
     stdlib_path = ""
     if stdlib_files:
         # Find the Stdlib directory path from the first .vo file
@@ -45,53 +82,10 @@ def _rocq_toolchain_info_impl(ctx):
     # Collect external library info (files, logical_name, path)
     extra_libs = []
 
-    # coqutil
-    if ctx.files.coqutil:
-        path = _find_lib_path(ctx.files.coqutil, "/coqutil/", "coqutil")
-        if path:
-            extra_libs.append((ctx.files.coqutil, "coqutil", path))
-
-    # hammer (Plugin)
-    if ctx.files.hammer:
-        path = _find_lib_path(ctx.files.hammer, "/Hammer/", "Hammer")
-        if path:
-            extra_libs.append((ctx.files.hammer, "Hammer", path))
-
-    # hammer_tactics (Tactics library - separate package in nixpkgs)
-    if ctx.files.hammer_tactics:
-        path = _find_lib_path(ctx.files.hammer_tactics, "/Hammer/", "Hammer")
-        if path:
-            extra_libs.append((ctx.files.hammer_tactics, "Hammer", path))
-
-    # smpl
-    if ctx.files.smpl:
-        path = _find_lib_path(ctx.files.smpl, "/smpl/", "smpl")
-        if path:
-            extra_libs.append((ctx.files.smpl, "smpl", path))
-
-    # Flocq - floating-point formalization library
-    if ctx.files.flocq:
-        path = _find_lib_path(ctx.files.flocq, "/Flocq/", "Flocq")
-        if path:
-            extra_libs.append((ctx.files.flocq, "Flocq", path))
-
-    # Coq-Interval - interval arithmetic / approximation-error bounds
-    if ctx.files.interval:
-        path = _find_lib_path(ctx.files.interval, "/Interval/", "Interval")
-        if path:
-            extra_libs.append((ctx.files.interval, "Interval", path))
-
-    # Coquelicot - real analysis library (Coq-Interval's dependency)
-    if ctx.files.coquelicot:
-        path = _find_lib_path(ctx.files.coquelicot, "/Coquelicot/", "Coquelicot")
-        if path:
-            extra_libs.append((ctx.files.coquelicot, "Coquelicot", path))
-
-    # gappalib-coq - Gappa's Rocq support library (built from source against Flocq)
-    if ctx.files.gappalib:
-        path = _find_lib_path(ctx.files.gappalib, "/Gappa/", "Gappa")
-        if path:
-            extra_libs.append((ctx.files.gappalib, "Gappa", path))
+    for attr_name, folder, logical_name in _EXTRA_LIBS:
+        files = _require_files(ctx, attr_name, folder)
+        if files:
+            extra_libs.append((files, logical_name, _find_lib_path(files, folder)))
 
     # Compute OCAMLPATH for findlib resolution (needed for Hammer plugins)
     # Includes the coq lib path and all OCaml plugin site-lib paths
@@ -105,7 +99,8 @@ def _rocq_toolchain_info_impl(ctx):
             ocaml_paths.append(bin_dir[:-4] + "/lib")
 
     # Add OCaml plugin paths from hammer, hammer_tactics, and smpl
-    for plugin_files in [ctx.files.hammer_ocaml_plugins, ctx.files.hammer_tactics_ocaml_plugins, ctx.files.smpl_ocaml_plugins]:
+    for attr_name in ["hammer_ocaml_plugins", "hammer_tactics_ocaml_plugins", "smpl_ocaml_plugins"]:
+        plugin_files = _require_files(ctx, attr_name, "/site-lib/")
         if plugin_files:
             ocaml_plugin_files.extend(plugin_files)
 

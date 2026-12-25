@@ -45,7 +45,7 @@ jobs:
   # Full build with nix toolchain (Linux)
   build:
     name: Build Example (Linux)
-    # Stays on hosted ubuntu-24.04 (pinned; 26.04 moves are a deliberate PR): needs Nix + Bazel + Rocq toolchain, none of which are on smithy.
+    # Stays on hosted ubuntu-24.04 (pinned; 26.04 moves are a deliberate PR): needs Nix + Bazel + Rocq toolchain, none of which are on our own runners.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -237,6 +237,17 @@ jobs:
         fi
         echo "$out" | grep -q 'no coqc in @@+rocq+rocq_toolchains//:coqc_bin' || { echo "::error::build failed, but not on the missing coqc"; exit 1; }
         echo "planted control failed as required (exit $rc)"
+
+    # ci-controls.toml: dangling-library.
+    - name: Planted control - a library with dangling links must fail the build
+      run: |
+        for c in "stdlib|no Stdlib files in @@+rocq+rocq_stdlib//:stdlib" "coqutil|no coqutil files in @@+rocq+rocq_coqutil//:coqutil" "smpl|no smpl files in @@+rocq+rocq_smpl//:smpl"; do
+          set +e; out=$(ci-controls/dangling-library/run.sh "${c%%|*}" 2>&1); rc=$?; set -e
+          echo "$out" | tail -20
+          if [ "$rc" -eq 0 ]; then echo "::error::the build passed without ${c%%|*}"; exit 1; fi
+          grep -qF "${c#*|}" <<<"$out" || { echo "::error::build failed, but not on the missing ${c%%|*}"; exit 1; }
+          echo "dangling-library ${c%%|*}: planted control failed as required (exit $rc)"
+        done
 
   # macOS build moved to macos.yml (push to main, nightly, dispatch; not a
   # merge gate).
