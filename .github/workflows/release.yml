@@ -11,7 +11,7 @@ permissions:
 jobs:
   test:
     name: Test Release
-    # Stays on hosted ubuntu-24.04 (pinned; 26.04 moves are a deliberate PR): needs Nix and Bazel, not on smithy.
+    # Stays on hosted ubuntu-24.04 (pinned; 26.04 moves are a deliberate PR): needs Nix and Bazel, not on our own runners.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 

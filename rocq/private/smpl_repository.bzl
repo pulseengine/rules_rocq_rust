@@ -150,7 +150,7 @@ filegroup(
         "nix-out/lib/coq/**/*.vo",
         "nix-out/lib/coq/**/*.glob",
         "nix-out/lib/coq/**/*.cmxs",
-    ]),
+    ], allow_empty = True),  # rocq_toolchain_info refuses an empty library
 )
 
 # OCaml findlib plugin (needed for coqc to load smpl ML plugin)

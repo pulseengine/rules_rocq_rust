@@ -48,6 +48,12 @@ instead (see `.github/workflows/ci.yml`): CI runners are fresh ephemeral VMs on 
 self-healing daemon that matters on a long-lived dev machine has nothing to persist across and
 nothing to repair.
 
+Rocq and its libraries live in the Nix store. Links in Bazel's output base keep a Nix clean-up from
+deleting them (up to 0.1.0, smpl and gappalib-coq had no such link). `bazel clean --expunge` or
+deleting the output base removes the links, and the next clean-up may delete the packages. They are
+then downloaded or built again on the next build. If the build reports `no ... files in @@...` or
+`no coqc in @@...`, a package is missing: run the `bazel fetch` command from the message.
+
 ### Python 3 (Required)
 
 The machine that runs the build needs `python3` in `/usr/bin`.

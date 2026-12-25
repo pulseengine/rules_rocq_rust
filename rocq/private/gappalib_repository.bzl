@@ -119,7 +119,7 @@ filegroup(
     srcs = glob([
         "nix-out/lib/coq/**/*.vo",
         "nix-out/lib/coq/**/*.glob",
-    ]),
+    ], allow_empty = True),  # rocq_toolchain_info refuses an empty library
 )
 
 filegroup(

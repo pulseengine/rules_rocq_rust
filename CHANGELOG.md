@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- If the Nix store path of a Rocq library is gone, the build fails and names the
+  library and the command that fetches it again. Before, most libraries silently
+  dropped out of the toolchain, and proofs failed later with a Rocq message.
+
 ## 0.2.0
 
 All proofs are checked by Rocq 9.0.1.

@@ -123,6 +123,14 @@ expect = "fail"
 stderr_or_stdout_matches = "no coqc in @@+rocq+rocq_toolchains//:coqc_bin"
 
 [[control]]
+id = "dangling-library"
+check = "Build Example (Linux)"
+run = "ci-controls/dangling-library/run.sh coqutil"
+plant = "ci-controls/dangling-library"
+expect = "fail"
+stderr_or_stdout_matches = "no coqutil files in @@+rocq+rocq_coqutil//:coqutil"
+
+[[control]]
 id = "lockfile-unlocked-bazel-dep"
 check = "Build Example (Linux)"
 run = "cat ci-controls/lockfile-unlocked-bazel-dep/MODULE.bazel.append >> MODULE.bazel && bazel query //rocq/... && tools/lockfile_check.sh"
