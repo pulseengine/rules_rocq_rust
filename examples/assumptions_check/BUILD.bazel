@@ -1,4 +1,4 @@
-# Demonstrates the Print Assumptions gate (issue #45, REQ-004, CC-003): a
+# Demonstrates the Print Assumptions gate (issue #45, REQ-003, CC-003): a
 # rocq_proof_test only proves the kernel accepted the proof SCRIPT -- it says
 # nothing about whether that script quietly rests on `Admitted` or a
 # project-local `Axiom`. rocq_assumptions_test closes that gap.
@@ -26,4 +26,62 @@ rocq_proof_test(
 rocq_assumptions_test(
     name = "clean_assumptions_test",
     deps = [":clean"],
+)
+
+# A dep with another `include_path` in the same package decides the prefix.
+rocq_library(
+    name = "renamed",
+    srcs = ["renamed.v"],
+    include_path = "Renamed",
+)
+
+rocq_library(
+    name = "uses_renamed",
+    srcs = ["uses_renamed.v"],
+    deps = [":renamed"],
+)
+
+rocq_library(
+    name = "uses_both",
+    srcs = ["uses_both.v"],
+    deps = [":uses_renamed"],
+)
+
+# `renamed` covers the parent directory and comes later in `deps`. It must not
+# change the prefix `Nested`.
+rocq_library(
+    name = "nested_base",
+    srcs = ["nested/nested_base.v"],
+    include_path = "Nested",
+)
+
+rocq_library(
+    name = "nested_user",
+    srcs = ["nested/nested_user.v"],
+    deps = [
+        ":nested_base",
+        ":renamed",
+    ],
+)
+
+rocq_assumptions_test(
+    name = "renamed_assumptions_test",
+    deps = [
+        ":nested_base",
+        ":nested_user",
+        ":renamed",
+        ":uses_both",
+        ":uses_renamed",
+    ],
+)
+
+# Needs OCAMLPATH in the audit action, not only in the compile action.
+rocq_library(
+    name = "plugin",
+    srcs = ["plugin.v"],
+)
+
+rocq_assumptions_test(
+    name = "plugin_assumptions_test",
+    deps = [":plugin"],
 )

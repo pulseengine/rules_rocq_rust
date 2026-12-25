@@ -110,3 +110,27 @@ claims:
         pattern: 'rocq_assumptions_test'
         glob: ['rocq/private/rocq.bzl']
         min: 1
+
+  # REQ-006 and REQ-007: the rules cannot detect these limits, so the only
+  # control is that README and CHANGELOG say them.
+  - id: KNOWN-LIMIT-KERNEL
+    doc: README.md
+    text: "The pinned Rocq 9.0.1 has publicly known kernel bugs"
+    evidence:
+      - kind: count-min
+        pattern: 'Rocq 9\.0\.1 has publicly known kernel bugs'
+        glob: ['CHANGELOG.md']
+        min: 1
+      - kind: count-min
+        pattern: '"9\.0": "coq_9_0"'
+        glob: ['rocq/extensions.bzl']
+        min: 1
+
+  - id: KNOWN-LIMIT-STATEMENT
+    doc: README.md
+    text: "A passing test says that a statement is proved. It does not say that the"
+    evidence:
+      - kind: count-min
+        pattern: 'A passing test says that a statement is proved'
+        glob: ['CHANGELOG.md']
+        min: 1

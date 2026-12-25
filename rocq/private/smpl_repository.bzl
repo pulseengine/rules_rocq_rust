@@ -7,8 +7,9 @@ for Rocq 9.0 compatibility using nix-build.
 Source: https://github.com/uds-psl/smpl
 """
 
+load("//rocq/private:nix_library.bzl", "nix_build_library", "require_compiled")
+
 _SMPL_REPO = "https://github.com/uds-psl/smpl"
-_DEFAULT_BRANCH = "rocq-9.0"
 
 # Nix expression to build smpl
 _SMPL_NIX_EXPR = '''
@@ -24,7 +25,9 @@ pkgs.stdenv.mkDerivation {
   pname = "smpl";
   version = "rocq-9.0";
 
-  src = ./.;
+  # A fixed name: without it Nix takes the folder name, and refuses the `~`
+  # that Bazel 7 puts into repository names.
+  src = builtins.path { path = ./.; name = "smpl-source"; };
 
   nativeBuildInputs = [
     coq
@@ -74,23 +77,17 @@ def _smpl_source_impl(repository_ctx):
     to produce both .vo files and the .cmxs plugin.
     """
 
-    branch = repository_ctx.attr.branch
-    sha256 = repository_ctx.attr.sha256
+    commit = repository_ctx.attr.commit
     nixpkgs_commit = repository_ctx.attr.nixpkgs_commit
 
-    repository_ctx.report_progress("Downloading smpl source ({})".format(branch))
+    repository_ctx.report_progress("Downloading smpl source ({})".format(commit[:12]))
 
     # Download source archive
-    url = "{}/archive/refs/heads/{}.tar.gz".format(_SMPL_REPO, branch)
-
-    download_kwargs = {
-        "url": url,
-        "stripPrefix": "smpl-{}".format(branch),
-    }
-    if sha256:
-        download_kwargs["sha256"] = sha256
-
-    repository_ctx.download_and_extract(**download_kwargs)
+    repository_ctx.download_and_extract(
+        url = "{}/archive/{}.tar.gz".format(_SMPL_REPO, commit),
+        sha256 = repository_ctx.attr.sha256,
+        stripPrefix = "smpl-{}".format(commit),
+    )
 
     # Check for nix-build
     nix_build = repository_ctx.which("nix-build")
@@ -107,74 +104,14 @@ def _smpl_source_impl(repository_ctx):
 
     # Use pinned nixpkgs commit to ensure smpl is compiled against
     # the exact same Rocq corelib as our toolchain
-    nix_expr = "import ./default.nix {{ pkgs = import (fetchTarball \"https://github.com/NixOS/nixpkgs/archive/{}.tar.gz\") {{}}; }}".format(nixpkgs_commit)
-
-    build_result = repository_ctx.execute(
-        [str(nix_build), "--no-out-link", "-E", nix_expr],
-        timeout = 600,
-    )
+    build_result = nix_build_library(repository_ctx, nix_build, nixpkgs_commit)
 
     if build_result.return_code != 0:
-        print("nix-build failed: {}".format(build_result.stderr))
+        # No fallback: a coqc from the host may be another version than the toolchain's.
+        fail("smpl: nix-build failed: {}".format(build_result.stderr))
 
-        # Fall back to trying with system rocqc/coqc
-        _try_system_build(repository_ctx)
-        return
-
-    # Get the output path from nix-build
-    nix_store_path = build_result.stdout.strip()
-    repository_ctx.report_progress("smpl built at {}".format(nix_store_path))
-
-    # Symlink the nix store output
-    repository_ctx.symlink(nix_store_path, "nix-out")
+    require_compiled(repository_ctx, "smpl", "smpl/Smpl.vo")
     _generate_nix_build(repository_ctx)
-
-def _try_system_build(repository_ctx):
-    """Try building with system rocqc/coqc."""
-    rocqc = repository_ctx.which("rocqc")
-    if not rocqc:
-        rocqc = repository_ctx.which("coqc")
-
-    if not rocqc:
-        repository_ctx.report_progress("rocqc/coqc not found, exposing sources only")
-        _generate_sources_only_build(repository_ctx)
-        return
-
-    coqbin = str(rocqc.dirname) + "/"
-    repository_ctx.report_progress("Building smpl with {}".format(rocqc))
-
-    # Generate Makefile.coq
-    makefile_result = repository_ctx.execute(
-        [str(rocqc.dirname) + "/rocq", "makefile", "-f", "_CoqProject", "-o", "Makefile.coq"],
-        timeout = 60,
-        environment = {"COQBIN": coqbin},
-    )
-
-    if makefile_result.return_code != 0:
-        makefile_result = repository_ctx.execute(
-            [str(rocqc.dirname) + "/coq_makefile", "-f", "_CoqProject", "-o", "Makefile.coq"],
-            timeout = 60,
-            environment = {"COQBIN": coqbin},
-        )
-
-    if makefile_result.return_code != 0:
-        print("Failed to generate Makefile.coq: {}".format(makefile_result.stderr))
-        _generate_sources_only_build(repository_ctx)
-        return
-
-    build_result = repository_ctx.execute(
-        ["make", "-j4"],
-        timeout = 300,
-        environment = {"COQBIN": coqbin},
-    )
-
-    if build_result.return_code != 0:
-        print("Failed to build smpl: {}".format(build_result.stderr))
-        _generate_sources_only_build(repository_ctx)
-        return
-
-    repository_ctx.report_progress("smpl built successfully")
-    _generate_compiled_build(repository_ctx)
 
 def _generate_sources_only_build(repository_ctx):
     """Generate BUILD.bazel exposing only sources (when compilation fails)."""
@@ -199,45 +136,6 @@ filegroup(
 '''
     repository_ctx.file("BUILD.bazel", build_content)
 
-def _generate_compiled_build(repository_ctx):
-    """Generate BUILD.bazel exposing compiled smpl."""
-    build_content = '''# Generated BUILD.bazel for smpl (compiled)
-# smpl is a Coq/Rocq ML plugin with compiled .vo and .cmxs files
-
-package(default_visibility = ["//visibility:public"])
-
-# Compiled theory files (.vo)
-filegroup(
-    name = "compiled",
-    srcs = glob([
-        "theories/**/*.vo",
-        "theories/**/*.glob",
-    ]),
-)
-
-# ML plugin (compiled .cmxs)
-filegroup(
-    name = "plugin",
-    srcs = glob(["src/**/*.cmxs"]),
-)
-
-# All compiled artifacts
-filegroup(
-    name = "smpl",
-    srcs = [
-        ":compiled",
-        ":plugin",
-    ],
-)
-
-# Source files (for reference)
-filegroup(
-    name = "theories_src",
-    srcs = glob(["theories/**/*.v"]),
-)
-'''
-    repository_ctx.file("BUILD.bazel", build_content)
-
 def _generate_nix_build(repository_ctx):
     """Generate BUILD.bazel exposing nix-built smpl."""
     build_content = '''# Generated BUILD.bazel for smpl (nix-built)
@@ -252,7 +150,7 @@ filegroup(
         "nix-out/lib/coq/**/*.vo",
         "nix-out/lib/coq/**/*.glob",
         "nix-out/lib/coq/**/*.cmxs",
-    ], allow_empty = True),
+    ]),
 )
 
 # OCaml findlib plugin (needed for coqc to load smpl ML plugin)
@@ -272,12 +170,12 @@ filegroup(
 smpl_source = repository_rule(
     implementation = _smpl_source_impl,
     attrs = {
-        "branch": attr.string(
-            default = _DEFAULT_BRANCH,
-            doc = "Git branch of smpl to use",
+        "commit": attr.string(
+            mandatory = True,
+            doc = "Git commit of smpl to use",
         ),
         "sha256": attr.string(
-            default = "",
+            mandatory = True,
             doc = "SHA256 of the source archive",
         ),
         "nixpkgs_commit": attr.string(

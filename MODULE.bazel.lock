@@ -359,7 +359,7 @@
     "@@rules_nixpkgs_core+//extensions:repository.bzl%nix_repo": {
       "general": {
         "bzlTransitiveDigest": "dTTtWNdwe7E4j77oKh1mHI1qtdxfaVSGSZa1oPf2QjU=",
-        "usagesDigest": "ylTq2T9TPKQ5kC2JZhrQNzBwB0GlKh1LnDZHoRdTL50=",
+        "usagesDigest": "EtJVfsmUgYba3iH+bed3T/dQwPn71hmlKDYfxnh53Ns=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},
         "envVariables": {},
@@ -2889,7 +2889,7 @@
     "@@rules_rust+//crate_universe:extensions.bzl%crate": {
       "general": {
         "bzlTransitiveDigest": "CaZskTZNQ5cGoeczMDrSYMbuFPg9kOnbq6Az7N4eWb8=",
-        "usagesDigest": "tvb2YCJoGmAWd4juMmIFsnbPSbR8mIhM2MZg1vdHmjc=",
+        "usagesDigest": "lnLenZwPWm0r1RvcdjGM1mizk8GXJP+QbN1ltU7pIZ4=",
         "recordedFileInputs": {
           "@@//coq_of_rust/cargo/Cargo.lock": "578723c784878691ecb097c0a0016015f6f453a51c71ed33484505db0a518764",
           "@@//coq_of_rust/cargo/Cargo.toml": "55bcf58a4775acabb9ddee33981bee4d772f8057d8adc5cf0d953e40c274dd6f",

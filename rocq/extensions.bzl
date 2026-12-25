@@ -1,7 +1,7 @@
 """Module extensions for using rules_rocq with bzlmod.
 
 Provides Rocq/Coq toolchain setup using nixpkgs for hermetic builds.
-Supports Rocq 9.0.1+ and includes required external packages for rocq-of-rust.
+Provides Rocq 9.0.1 and includes required external packages for rocq-of-rust.
 
 This extension creates its own nixpkgs repository internally for bzlmod compatibility.
 """
@@ -18,7 +18,7 @@ _RocqToolchainTag = tag_class(
     doc = "Tags for defining Rocq toolchains",
     attrs = {
         "version": attr.string(
-            doc = "Rocq/Coq version to use (e.g., '9.0', '8.20')",
+            doc = "Rocq/Coq version to use ('9.0')",
             default = "9.0",
         ),
         "strategy": attr.string(
@@ -40,15 +40,12 @@ _RocqToolchainTag = tag_class(
 def _get_rocq_attr(version):
     """Map Rocq/Coq version to nixpkgs attribute path."""
     version_map = {
+        # The other libraries are built for this version only.
         "9.0": "coq_9_0",
-        "8.20": "coq_8_20",
-        "8.19": "coq_8_19",
-        "8.18": "coq_8_18",
-        "8.17": "coq_8_17",
-        "8.16": "coq_8_16",
-        "latest": "coq",
     }
-    return version_map.get(version, "coq_9_0")
+    if version not in version_map:
+        fail("rocq.toolchain: version \"{}\" is not available. Use: {}.".format(version, ", ".join(version_map.keys())))
+    return version_map[version]
 
 # BUILD file content for the main Rocq toolchain package
 # Note: For Rocq 9.0+, the stdlib is a separate package (@rocq_stdlib)
@@ -350,6 +347,7 @@ def _rocq_impl(module_ctx):
         with_deps = False
         with_fp_deps = False
         for t in toolchains:
+            _get_rocq_attr(t.version)  # refuses an unknown version in any module
             if t.with_rocq_of_rust_deps:
                 with_deps = True
             if t.with_fp_proof_deps:
@@ -451,7 +449,9 @@ import (builtins.fetchTarball {{
         # The nixpkgs version only supports up to Coq 8.15
         smpl_source(
             name = "rocq_smpl",
-            branch = "rocq-9.0",
+            # Head of the rocq-9.0 branch on 2026-12-23.
+            commit = "794baf85334ed3338733444fc1cec2c6b5097914",
+            sha256 = "e7997886a124d33643e0f313c7fbaff8fa8ff5350f16efdb27f31e5f4e24ac60",
         )
 
     # Create external dependencies for FP error-bound proofs -- independent
@@ -511,6 +511,7 @@ import (builtins.fetchTarball {{
         gappalib_source(
             name = "rocq_gappalib",
             version = "1.10.0",
+            sha256 = "899d2ff0631940c694073a8045e99606651dc9c337b1047f68a97787a850f95b",
             nixpkgs_commit = _DEFAULT_NIXPKGS_COMMIT,
         )
 

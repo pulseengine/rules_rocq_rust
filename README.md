@@ -48,24 +48,18 @@ instead (see `.github/workflows/ci.yml`): CI runners are fresh ephemeral VMs on 
 self-healing daemon that matters on a long-lived dev machine has nothing to persist across and
 nothing to repair.
 
-### Rust Nightly (Linux only)
+### Python 3 (Required)
 
-On Linux, rocq-of-rust requires Rust nightly with rustc internals:
+The machine that runs the build needs `python3` in `/usr/bin`.
 
-```bash
-rustup toolchain install nightly-2024-12-07
-rustup component add rustc-dev rust-src --toolchain nightly-2024-12-07
-export LIBRARY_PATH="$(rustc +nightly-2024-12-07 --print sysroot)/lib:$LIBRARY_PATH"
-```
-
-On macOS, Nix provides the complete Rust toolchain automatically.
+Rust is not needed on the host: rocq-of-rust is built with its own pinned nightly compiler.
 
 ## Quick Start
 
 ### 1. Add to MODULE.bazel
 
 ```starlark
-bazel_dep(name = "rules_rocq_rust", version = "0.1.0")
+bazel_dep(name = "rules_rocq_rust", version = "0.2.0")
 
 git_override(
     module_name = "rules_rocq_rust",
@@ -78,24 +72,6 @@ rocq = use_extension("@rules_rocq_rust//rocq:extensions.bzl", "rocq")
 rocq.toolchain()
 use_repo(rocq, "rocq_toolchains", "rocq_stdlib", "rocq_coqutil", "rocq_hammer", "rocq_hammer_tactics", "rocq_smpl")
 register_toolchains("@rocq_toolchains//:all")
-
-# rocq-of-rust is built hermetically with rules_rust, so a consuming module
-# must also instantiate the hermetic Rust nightly toolchain and the
-# third-party crate set (see docs/rules_rust-migration.md).
-bazel_dep(name = "rules_rust", version = "0.70.0")
-
-rust_nightly = use_extension("@rules_rocq_rust//coq_of_rust:extensions.bzl", "rust_nightly_toolchain")
-rust_nightly.toolchain(rust_nightly = "nightly-2024-12-07")
-use_repo(rust_nightly, "rocq_of_rust_rust_nightly")
-register_toolchains("@rocq_of_rust_rust_nightly//:rust_nightly")
-
-crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
-crate.from_cargo(
-    name = "rocq_of_rust_crates",
-    cargo_lockfile = "@rules_rocq_rust//coq_of_rust/cargo:Cargo.lock",
-    manifests = ["@rules_rocq_rust//coq_of_rust/cargo:Cargo.toml"],
-)
-use_repo(crate, "rocq_of_rust_crates")
 
 # Configure rocq-of-rust
 rocq_of_rust = use_extension("@rules_rocq_rust//coq_of_rust:extensions.bzl", "rocq_of_rust")
@@ -117,7 +93,19 @@ impl Point {
 }
 ```
 
-### 3. Add BUILD.bazel
+### 3. State and prove something about it
+
+```coq
+(* point_proofs.v *)
+Require Import RocqOfRust.RocqOfRust.
+Require Import point.
+
+Theorem origin_succeeds :
+  exists v : Value.t, Impl_point_Point.origin [] [] [] = LowM.Pure (inl v).
+Proof. eexists. reflexivity. Qed.
+```
+
+### 4. Add BUILD.bazel
 
 ```starlark
 load("@rules_rocq_rust//coq_of_rust:defs.bzl", "rocq_rust_verified_library")
@@ -137,7 +125,7 @@ rocq_library(
 )
 ```
 
-### 4. Build and verify
+### 5. Build and verify
 
 ```bash
 bazel build //:point_proofs
@@ -154,7 +142,7 @@ toolchain without `coqc`, the build fails; there is no source-only fallback.
 |-----------|-------------|
 | `srcs` | Rocq source files (`.v`) |
 | `deps` | Dependencies on other `rocq_library` targets |
-| `include_path` | Logical path for this library (default: package path) |
+| `include_path` | Logical path for this library (default: package path). If the files of a dep are in the same output directory, the path of that dep is used, of the last one if there are several |
 | `extra_flags` | Extra flags passed to coqc |
 
 ### coq_of_rust_library
@@ -214,20 +202,6 @@ vulnerability.
 | macOS x86_64 | Supported |
 | macOS aarch64 | Supported |
 
-## Troubleshooting
-
-### "unable to find library -lLLVM-19-rust-*" (Linux)
-
-```bash
-export LIBRARY_PATH="$(rustc +nightly-2024-12-07 --print sysroot)/lib:$LIBRARY_PATH"
-```
-
-### "rustc-dev component not found"
-
-```bash
-rustup component add rustc-dev rust-src --toolchain nightly-2024-12-07
-```
-
 ## Examples
 
 See `examples/rust_to_rocq/` for a complete working example:
@@ -272,8 +246,8 @@ anything beyond an explicit `allowed_axioms` list is load-bearing — an
 `Admitted` proof surfaces as an axiom named after the declaration itself, so it
 cannot hide. Declarations are enumerated from the compiled module
 (`Search _ inside`), so `Example`, `Definition … Admitted.`, `Local`/`#[local]`
-forms, nested modules and top-level `Axiom`s are all checked, and a target with
-no declarations fails rather than passing unmeasured:
+forms, nested modules and top-level `Axiom`s are all checked, and the test fails
+if any target in `deps` has no declarations, rather than passing it unmeasured:
 
 ```starlark
 load("@rules_rocq_rust//rocq:defs.bzl", "rocq_assumptions_test")
@@ -285,9 +259,72 @@ rocq_assumptions_test(
 )
 ```
 
-Allowlist entries match names as `Print Assumptions` prints them after
-`Require Import` of the target (a `Local` declaration prints module-qualified,
-e.g. `MyFile.helper`).
+An allowlist entry matches a library axiom by its full path or any suffix of it
+(`Classical_Prop.classic`). An axiom or `Admitted` proof declared in your own
+code needs `project:` and its full path (`project:proofs.MyFile.helper`; the
+failure message prints it), so it cannot pass by sharing a library axiom's name.
+
+Neither `Print Assumptions` nor `rocqchk -o` sees an `Admitted` proof inside a
+functor body or a module type, or one that the signature of a sealed module
+(`Module M : S`) leaves out. The test therefore fails on each of these unless
+`allowed_axioms` names it with its kind (`project:functor:`,
+`project:module-type:` or `project:sealed-module:` and the full path); the report then lists it under
+`not_checked`. It also fails if a file extends the search blacklist or leaves
+universe checking off, or if a module is not backed by exactly one file.
+
+The test also runs `rocqchk` on the same files, because `Print Assumptions` can
+miss a kernel check that was switched off inside a proof. A proof that needs
+`-impredicative-set` fails unless `allowed_axioms` contains that flag: it changes
+the logic, and together with some classical axioms it proves `False`. Known limit: only the
+files of the targets in `deps` are audited. A statement that mentions an
+unproven constant from another target, while its proof does not use it, is not
+reported. List that target in `deps` too. The same holds for a file that only
+re-exports others: next to declarations of its own target it passes, and the
+files it re-exports are not audited. A target that `select()` leaves out of
+`deps` is not audited, and Bazel reports an incompatible test as skipped, not
+as failed. Bazel also runs no audit, and exits 0, for a `manual` test behind a
+wildcard, for one that a tag filter removes together with `--build_tests_only`,
+and with `--output_groups=none`. If you write your own rule that returns `RocqInfo`, the test relies
+on it to name all of its files and to scan the source that it really compiles.
+
+A kernel check that is off while a module is included or applied leaves no trace
+in the compiled file, and can prove `False`. So the test also reads the sources
+of all project files behind `deps`, comments included, and fails on the words
+`Checking` (as in `Unset Universe Checking`), `ML`, `Elpi` and `elpi`, and on
+`Load` where it could be the command. It fails if one of these files was compiled
+with `extra_flags` other than `-impredicative-set` and `-w`, or has changed since it
+was scanned, just before it was compiled. To switch a check off
+for one definition, use `#[bypass_check(...)]`: that is reported like an axiom.
+Every project library that is loaded must come from a target in `deps`, also
+indirectly.
+
+The pinned Rocq 9.0.1 has publicly known kernel bugs that a deliberately written
+proof can use to prove `False`
+([upstream list](https://github.com/rocq-prover/rocq/blob/master/dev/doc/critical-bugs.md)).
+`rocqchk` 9.0.1 has most of them too, so this test can miss such a proof. An update is
+planned.
+
+The test protects against mistakes. Against a deliberately deceptive project,
+one independent attack on the Rocq side and two rounds on the Bazel side were made.
+What they found is repaired or listed here, and the test has changed since. Still possible on purpose: a build action
+that runs without a sandbox can replace a compiled file before the audit reads it.
+
+A passing test says that a statement is proved. It does not say that the
+statement describes your Rust code: read the statement, or prove it about code
+that `coq_of_rust_library` translated.
+
+Some honest setups fail as well, because the test cannot be sure of them:
+
+- a package and its subpackage in one test, or two targets of one package with
+  different `include_path`s, neither of which depends on the other: use one test for each;
+- an axiom that a sealed module hides, or whose full path fits two files: it
+  cannot be allowed;
+- a functor applied to an alias or an `Include` copy of a module that declares an
+  inductive type: `rocqchk` 9.0.1 can crash on it;
+- a source that has one of the words above as a name or in a comment;
+- a proof that relies on `Set Definitional UIP`: no `allowed_axioms` entry covers it;
+- one target that `deps` reaches in two configurations (through a transition);
+- a target that contains only notations or tactics: leave it out of `deps`.
 
 `deps` may also be `rocq_interval_proof` targets. Those are audited under the
 Coq-Interval environment's own coqc, so one test cannot mix them with

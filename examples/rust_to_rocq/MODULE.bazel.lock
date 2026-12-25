@@ -2886,7 +2886,7 @@
     "@@rules_rust+//crate_universe:extensions.bzl%crate": {
       "general": {
         "bzlTransitiveDigest": "CaZskTZNQ5cGoeczMDrSYMbuFPg9kOnbq6Az7N4eWb8=",
-        "usagesDigest": "F8nc+6U9Wkw++Xw5JpdHaq6EmGqETlGs2J0JWLxBz1U=",
+        "usagesDigest": "v6ZXkPWLeDP3H9uJ8RyhC/yEGKcI8U0bmtmcWGEvld4=",
         "recordedFileInputs": {
           "@@rules_rocq_rust+//coq_of_rust/cargo/Cargo.lock": "578723c784878691ecb097c0a0016015f6f453a51c71ed33484505db0a518764",
           "@@rules_rocq_rust+//coq_of_rust/cargo/Cargo.toml": "55bcf58a4775acabb9ddee33981bee4d772f8057d8adc5cf0d953e40c274dd6f"

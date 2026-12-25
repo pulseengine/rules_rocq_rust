@@ -10,6 +10,10 @@ artifacts:
     fields:
       category: constraint
       upstream-ref: "pulseengine/rules_rocq_rust#31"
+      verification-criteria: >
+        A proof that coqc rejects fails its target; a toolchain without a working
+        coqc fails the build instead of compiling nothing; a `.vo` file of another
+        Rocq version is refused when it is loaded.
     links:
       - type: constraint-satisfies
         target: CC-001
@@ -32,6 +36,10 @@ artifacts:
     fields:
       category: functional
       upstream-ref: "pulseengine/rules_rocq_rust#37"
+      verification-criteria: >
+        A Gappa bound and a Coq-Interval bound each pass only after Rocq has
+        compiled the proof term; an `Admitted` lemma in an interval proof fails
+        the assumptions audit; a Gappa bound that rests on a rewriting hint fails.
     links:
       - type: constraint-satisfies
         target: CC-002
@@ -212,11 +220,12 @@ artifacts:
     type: requirement
     title: The toolchain shall detect and reject theorems whose proof rests on an unlisted axiom or Admitted obligation
     status: implemented
-    description: "Add a Print Assumptions audit gate: rocq_assumptions_test runs Print Assumptions on every named theorem in its deps and fails the build unless every axiom is in an explicit allowlist. Emits machine-readable <name>.assumptions.json evidence rather than a hand-maintained trusted-base count."
+    description: "Add a Print Assumptions audit gate: rocq_assumptions_test runs Print Assumptions on every declaration of the targets in its deps and fails the build unless every axiom is in an explicit allowlist. Emits machine-readable <name>.assumptions.json evidence rather than a hand-maintained trusted-base count."
     fields:
       category: functional
       priority: must
       upstream-ref: pulseengine/rules_rocq_rust#45
+      verification-criteria: "An `Admitted` theorem and an axiom outside allowed_axioms each fail the build and are named in the message; the same axiom passes when it is listed; a clean library passes."
     links:
       - type: constraint-satisfies
         target: CC-003
@@ -232,7 +241,7 @@ artifacts:
     description: "Response to issue #45's three-part adequacy-gates ask."
     fields:
       alternatives: "mCoq-style mutation analysis of Rocq definitions (Celik et al., ASE 2019) -- the proof-side dual of the cargo-mutants gate already run on Rust, and a strictly stronger adequacy signal (catches an under-constrained proof, not just a vacuous one). Explicitly deferred, per the reporter's own scoping: 2019-vintage tooling tied to specific Coq/OCaml versions, small-community, and -- following the coarse-to-fine adequacy ordering (Google SoC formal sign-off; DVCon Taiwan 2023) -- mutation analysis is the most compute-hungry adequacy signal and belongs on milestones, never every commit. Revisit if/when a milestone specifically needs it; not a default gate."
-      decision: "A new rocq_assumptions_test rule (rocq/private/rocq.bzl), not an attribute bolted onto the existing proof-obligation test rule as #45 originally suggested -- the two checks have different failure semantics (proof-obligation compile failure vs. assumption-audit failure) and keeping them as separate targets lets a consumer opt into the stricter gate per-target rather than unconditionally on every proof. The rule enumerates every declaration of each dep's compiled module with `Search _ inside` (#57: the original six-keyword source regex returned success when it matched nothing), fails on an empty enumeration, generates a driver .v issuing Print Assumptions per name, compiles it against the toolchain's real coqc, and parses the output: anything other than 'Closed under the global context' must have every named axiom in an explicit allowed_axioms list (default empty). An Admitted proof surfaces as an axiom named after the theorem itself, verified empirically before writing the parser. Emits <name>.assumptions.json as machine-readable evidence. Scope: flat targets only (theorem module path = logical_prefix + basename); a nested multi-file library is out of scope for now."
+      decision: "A new rocq_assumptions_test rule (rocq/private/rocq.bzl), not an attribute bolted onto the existing proof-obligation test rule as #45 originally suggested -- the two checks have different failure semantics (proof-obligation compile failure vs. assumption-audit failure) and keeping them as separate targets lets a consumer opt into the stricter gate per-target rather than unconditionally on every proof. The rule enumerates every declaration of each dep's compiled module with `Search _ inside` (#57: the original six-keyword source regex returned success when it matched nothing), fails on an empty enumeration, generates a driver .v issuing Print Assumptions per name, compiles it against the toolchain's real coqc, and parses the output: anything other than 'Closed under the global context' must have every named axiom in an explicit allowed_axioms list (default empty). An Admitted proof surfaces as an axiom named after the theorem itself, verified empirically before writing the parser. Emits <name>.assumptions.json as machine-readable evidence. Libraries with subdirectories are covered since the module name is taken from the place of the compiled file."
       rationale: "Print Assumptions is Coq's own native, zero-dependency mechanism for exactly this question -- no new tooling to trust, and it composes with the existing philosophy that the action's own exit code is the oracle, never a separate status flag. Verified via real bazel build/test against three cases: a clean theorem (passes), a theorem depending on a real Axiom plus a separate Admitted theorem (both correctly fail with named violations), and the same tainted pair with a matching allowed_axioms list (passes)."
       source-ref: pulseengine/rules_rocq_rust#45
     links:
@@ -249,7 +258,12 @@ artifacts:
     status: implemented
     description: "Toolchain capability requested in #45: detect and reject a proof that is kernel-accepted but rests on an unlisted Axiom or Admitted obligation. Verified via bazel build/test against a clean example (passes), a deliberately-tainted proof with a real Axiom + a separate Admitted theorem (both correctly rejected, verified manually and via rocq/private/assumptions_check_test.py's unit tests against real captured coqc output), and the same tainted pair with a matching allowed_axioms list (passes)."
     fields:
-      acceptance-criteria: "[\"rocq_assumptions_test rule exists and is exported from rocq:defs.bzl -- DONE (rocq/private/rocq.bzl, rocq/defs.bzl)\", \"Fails the build on a real Axiom dependency and on a real Admitted proof, both correctly named in the diagnostic -- DONE, verified via bazel build against a manual spike (both violations detected and named correctly)\", \"allowed_axioms lets an explicitly-permitted axiom through -- DONE, verified via bazel build\", \"Emits machine-readable <name>.assumptions.json evidence -- DONE\", \"A clean, checked-in example demonstrates the gate passing in CI -- DONE (examples/assumptions_check, bazel test PASSED)\"]"
+      acceptance-criteria:
+        - "rocq_assumptions_test rule exists and is exported from rocq:defs.bzl -- DONE (rocq/private/rocq.bzl, rocq/defs.bzl)"
+        - "Fails the build on a real Axiom dependency and on a real Admitted proof, both correctly named in the diagnostic -- DONE, verified via bazel build against a manual spike (both violations detected and named correctly)"
+        - "allowed_axioms lets an explicitly-permitted axiom through -- DONE, verified via bazel build"
+        - "Emits machine-readable <name>.assumptions.json evidence -- DONE"
+        - "A clean, checked-in example demonstrates the gate passing in CI -- DONE (examples/assumptions_check, bazel test PASSED)"
       phase: phase-1
     links:
       - type: satisfies
@@ -260,3 +274,250 @@ artifacts:
       created-by: ai
       model: claude-sonnet-5
       timestamp: 2026-09-25T04:23:52Z
+
+  - id: REQ-004
+    type: requirement
+    title: "rocq_assumptions_test shall fail if a kernel check was switched off in a project file behind deps"
+    status: implemented
+    description: "Covers commands in the source, compiler flags and plugins, in the targets in deps and in their own deps."
+    fields:
+      category: functional
+      priority: must
+      verification-criteria: "A source with `Unset Universe Checking` around an Include fails, directly and as an indirect dep; a target compiled with a flag other than -impredicative-set and -w fails; -impredicative-set fails unless allowed_axioms lists it."
+    links:
+      - type: constraint-satisfies
+        target: CC-004
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: REQ-005
+    type: requirement
+    title: "rocq_assumptions_test shall judge exactly the files that were compiled and loaded"
+    status: implemented
+    description: "The scanned source, the audited file and the loaded file are the same."
+    fields:
+      category: constraint
+      priority: must
+      verification-criteria: "Each of these fails: two files for one module name, a file name with a dot, a source outside the directory of its target, a source that changed after its scan, and a loaded project library that no target in deps provides."
+    links:
+      - type: constraint-satisfies
+        target: CC-005
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: REQ-006
+    type: requirement
+    title: "The toolchain shall pin a Rocq version without published soundness bugs, or state the version and this limit"
+    status: implemented
+    description: "Today the second part holds: README and CHANGELOG name Rocq 9.0.1 and the limit."
+    fields:
+      category: constraint
+      priority: must
+      verification-criteria: "The claim check fails if README or CHANGELOG no longer names Rocq 9.0.1 and its known kernel bugs."
+    links:
+      - type: constraint-satisfies
+        target: CC-006
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: REQ-007
+    type: requirement
+    title: "README and release notes shall state that a passing test does not show that the statement describes the code"
+    status: implemented
+    description: "The rules cannot detect it; the consumer reviews the statement."
+    fields:
+      category: constraint
+      priority: must
+      verification-criteria: "The claim check fails if README or CHANGELOG no longer says it."
+    links:
+      - type: constraint-satisfies
+        target: CC-007
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: REQ-008
+    type: requirement
+    title: "rocq_assumptions_test shall judge each target in deps on its own"
+    status: implemented
+    description: "No target passes because another one in the same test is clean."
+    fields:
+      category: functional
+      priority: must
+      verification-criteria: "Next to a clean target, each of these fails: a target that only re-exports an unproven file, a target without sources, and a target with a compiled file that has no source scan."
+    links:
+      - type: constraint-satisfies
+        target: CC-008
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: REQ-009
+    type: requirement
+    title: "The release workflow shall publish only a tested commit of main under a new, exact version tag"
+    status: implemented
+    description: "Applies to release.yml."
+    fields:
+      category: functional
+      priority: must
+      verification-criteria: "Each of these is refused: a branch, a tag that is not vX.Y.Z, a tag that is missing on origin or names another commit, a published release with the same tag, a list of releases that cannot be read, a commit that is not on main, and a version that differs from MODULE.bazel."
+    links:
+      - type: constraint-satisfies
+        target: CC-009
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: DD-005
+    type: design-decision
+    title: "Check sources, flags and compiled files with independent means and refuse what cannot be judged"
+    status: implemented
+    description: "See decision and rationale."
+    fields:
+      decision: "Each source is scanned before it is compiled, and its SHA-256 is compared in the audit. Flags pass an allowlist. rocqchk checks the compiled files again. Every target needs sources and declarations of its own, and every compiled file behind deps needs its scan, matched by path."
+      rationale: "A check that is off while a module is included leaves no trace in the compiled file, so the compiled file alone is not enough; the source alone does not show what was loaded. Sums over several targets hide a gap in one of them."
+      alternatives: "Audit every file behind deps, also indirect ones: rejected, because a consumer would have to allow every axiom of libraries that its own audit already covers. Warn instead of fail: rejected, because nobody reads the log of a passing test."
+    links:
+      - type: satisfies
+        target: REQ-004
+      - type: satisfies
+        target: REQ-005
+      - type: satisfies
+        target: REQ-008
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: DD-006
+    type: design-decision
+    title: "Check documented limits like code"
+    status: implemented
+    description: "See decision and rationale."
+    fields:
+      decision: "tools/claim_check.py requires the sentences in README and CHANGELOG that name the Rocq version, its known kernel bugs and the gap between statement and code."
+      rationale: "Neither limit can be tested from inside the rules, so the only control is that consumers are told. Rocq 9.2.1 fixes many of the known bugs, not all; the upgrade is planned as its own release."
+      alternatives: "Upgrade to 9.2.1 within 0.2.0: rejected by the maintainers, so that the upgrade can be tested by consumers on its own."
+    links:
+      - type: satisfies
+        target: REQ-006
+      - type: satisfies
+        target: REQ-007
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: DD-007
+    type: design-decision
+    title: "Check the tag twice, before the tests and right before publishing"
+    status: implemented
+    description: "See decision and rationale."
+    fields:
+      decision: "tools/release_tag_check.sh asks origin for the tag and GitHub for the published releases, in the test job and again in the publishing job."
+      rationale: "`Re-run failed jobs` skips the test job, and the publishing action overwrites an existing release."
+      alternatives: "A draft that is compared and then published: planned for all projects together; the small check covers this repository until then."
+    links:
+      - type: satisfies
+        target: REQ-009
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: VER-001
+    type: verification
+    title: "Toolchain and proof rules fail closed"
+    status: implemented
+    description: "CI, Build Example (Linux): the example proofs compile and pass; the controls dangling-coqc, nix-no-root and rust-toolchain-order fail as required. The refusal of a .vo file of another Rocq version is Rocq's own; it was tried by hand on 2026-12-24 (9.0.1 loading a file of 9.2.1: `bad version number`), there is no standing test for it."
+    fields:
+      method: automated-test
+      test-location: ".github/workflows/ci.yml; ci-controls/dangling-coqc; ci-controls/nix-no-root; tools/rust_toolchain_check.sh"
+    links:
+      - type: verifies
+        target: REQ-001
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: VER-002
+    type: verification
+    title: "Gappa and Coq-Interval proofs are compiled by Rocq"
+    status: implemented
+    description: "//examples/gappa_proof:all and //examples/interval_proof:all, and the controls interval-admitted and gappa-bound, which must fail."
+    fields:
+      method: automated-test
+      test-location: "examples/gappa_proof; examples/interval_proof; ci-controls/interval-admitted; ci-controls/gappa-bound"
+    links:
+      - type: verifies
+        target: REQ-002
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: VER-003
+    type: verification
+    title: "Assumptions audit against real coqc, with planted faults"
+    status: implemented
+    description: "Unit tests of the checker with real coqc, and the assumptions-* controls through Bazel, each of which must fail with its own message."
+    fields:
+      method: automated-test
+      test-location: "rocq/private/assumptions_check_test.py; ci-controls/assumptions-unproven"
+    links:
+      - type: verifies
+        target: REQ-003
+      - type: verifies
+        target: REQ-004
+      - type: verifies
+        target: REQ-005
+      - type: verifies
+        target: REQ-008
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: VER-004
+    type: verification
+    title: "Documented limits are present"
+    status: implemented
+    description: "The claims KNOWN-LIMIT-* of the claim check."
+    fields:
+      method: automated-test
+      test-location: "claims.yaml; tools/claim_check.py"
+    links:
+      - type: verifies
+        target: REQ-006
+      - type: verifies
+        target: REQ-007
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z
+
+  - id: VER-005
+    type: verification
+    title: "Release checks refuse wrong tags, commits and versions"
+    status: implemented
+    description: "Eleven cases against a scratch repository, two of which must pass, and the controls release-version, release-not-on-main and release-already-published, which also run on every pull request (Release Checks). The publishing step itself runs only on a tag."
+    fields:
+      method: automated-test
+      test-location: "ci-controls/release-tag/run.sh; ci-controls/release-not-on-main; tools/release_notes.sh"
+    links:
+      - type: verifies
+        target: REQ-009
+    provenance:
+      created-by: ai
+      model: claude-opus-5-6
+      timestamp: 2026-12-24T10:45:57Z

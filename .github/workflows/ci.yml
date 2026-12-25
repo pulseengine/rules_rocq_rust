@@ -18,6 +18,7 @@ jobs:
     # Light: bazel query only, no Nix (verified with a clean output base and no
     # nix on PATH). setup-bazelisk installs Bazel. Fork PRs stay on hosted.
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 25
 
     steps:
     - name: Checkout repository
@@ -46,6 +47,7 @@ jobs:
     name: Build Example (Linux)
     # Stays on hosted ubuntu-24.04 (pinned; 26.04 moves are a deliberate PR): needs Nix + Bazel + Rocq toolchain, none of which are on smithy.
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       id-token: write
       contents: read
@@ -111,6 +113,11 @@ jobs:
     # no coqc, and rocq_library degrades to source-only. 3 of 3 warm restores
     # failed (2026-11-13..15); a cold run takes about 3 min.
 
+    # ci-controls.toml: release-tag-*. release.yml runs only on a tag, so its
+    # check is tested here on every pull request, without reaching GitHub.
+    - name: Planted controls - wrong tags and a published release must fail
+      run: ci-controls/release-tag/run.sh all
+
     - name: Build rocq-of-rust (hermetic rules_rust build)
       run: |
         echo "Building rocq-of-rust and the RocqOfRust library..."
@@ -123,9 +130,29 @@ jobs:
         bazel test //examples/rust_to_rocq:all //examples/assumptions_check:all //examples/interval_proof:all //examples/gappa_proof:all //tests:all --test_output=errors
         echo "All tests passed"
 
+    # ci-controls.toml: nix-no-root, rust-toolchain-order.
+    - name: Library roots and Rust toolchain order, each with a planted control
+      run: |
+        expect_fail() {
+          local id="$1" pattern="$2"; shift 2
+          set +e; out=$("$@" 2>&1); rc=$?; set -e
+          echo "$out" | tail -8
+          if [ "$rc" -eq 0 ]; then echo "::error::$id passed on the planted case"; exit 1; fi
+          grep -qF "$pattern" <<<"$out" || { echo "::error::$id failed, but not on the planted case"; exit 1; }
+          echo "$id: planted control failed as required (exit $rc)"
+        }
+        bazel fetch --repo=@rocq_smpl --repo=@rocq_gappalib
+        external="$(bazel info output_base)/external"
+        tools/nix_roots_check.sh "$external/+rocq+rocq_smpl/nix-out" "$external/+rocq+rocq_gappalib/nix-out"
+        expect_fail nix-no-root "has no garbage-collection root in its repository" ci-controls/nix-no-root/run.sh
+        tools/rust_toolchain_check.sh
+        expect_fail rust-toolchain-order "would be compiled by a toolchain without rustc-dev" tools/rust_toolchain_check.sh //coq_of_rust/rocq_of_rust:rocq-of-rust
+
     - name: Assumptions checker tests (real coqc, negative controls)
       run: |
-        COQC="$(bazel info output_base)/external/+rocq+rocq_toolchains/bin/coqc" \
+        external="$(bazel info output_base)/external"
+        COQC="$external/+rocq+rocq_toolchains/bin/coqc" \
+          ROCQPATH="$external/+rocq+rocq_stdlib/lib/coq/9.0/user-contrib" \
           ASSUMPTIONS_REQUIRE_COQC=1 \
           python3 rocq/private/assumptions_check_test.py -v
 
@@ -175,6 +202,26 @@ jobs:
         if [ "$rc" -eq 0 ]; then echo "::error::gappa_proof accepted the planted bound"; exit 1; fi
         grep -qF "so the bound in bound.gappa is not proved" <<<"$out" || { echo "::error::build failed, but not on the planted bound"; exit 1; }
 
+    # ci-controls.toml: every assumptions-* control.
+    - name: Planted control - Admitted theorem and added axiom must fail the assumptions audit
+      run: |
+        cp -R ci-controls/assumptions-unproven/. .
+        for c in "admitted|  planted_admitted: planted_admitted" "axiom|  planted_from_axiom: planted_axiom" "nested|  util.planted_nested: util.planted_nested" "outside|so it has no reliable module name and would go unchecked" "dotted|so Rocq gives it another module name and it would go unchecked" "switched|planted/switched.v:6: Checking" "flagged|planted:flagged: -unset" "wiper|planted/wiped.v:6: Checking" "umbrella|found no declarations in @@//examples/assumptions_check/planted:umbrella" "group|planted:group has no sources of its own" "unscanned|behind @@//examples/assumptions_check/planted:unscanned has no source scan"; do
+          name=${c%%|*}
+          set +e
+          out=$(bazel build "//examples/assumptions_check/planted:${name}_assumptions_test" 2>&1)
+          rc=$?
+          set -e
+          echo "$out" | tail -20
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::assumptions audit passed on the planted $name case"
+            exit 1
+          fi
+          grep -qF "${c#*|}" <<<"$out" || { echo "::error::$name build failed, but not on the planted case"; exit 1; }
+          echo "assumptions-$name: planted control failed as required (exit $rc)"
+        done
+        rm -rf examples/assumptions_check/planted
+
     # Last in the job: it re-analyzes with an overridden toolchain repo.
     # ci-controls.toml: dangling-coqc.
     - name: Planted control - dangling bin/coqc must fail the build
@@ -198,6 +245,7 @@ jobs:
   buildifier:
     name: Buildifier Check
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 10
 
     steps:
     - name: Checkout repository
@@ -240,6 +288,7 @@ jobs:
   claim-check:
     name: Claim Check
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 10
 
     steps:
     - name: Checkout repository
@@ -250,3 +299,42 @@ jobs:
 
     - name: Check doc claims against evidence
       run: python3 tools/claim_check.py claims.yaml
+
+  # release.yml runs only on a tag, so the checks it starts with run here on
+  # every pull request, on the same image. Builds and publishes nothing.
+  release-checks:
+    name: Release Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0 # the check of main needs its history
+
+    - name: Release notes of the version in MODULE.bazel, and main itself, pass
+      run: |
+        version=$(sed -n 's/^    version = "\(.*\)",$/\1/p' MODULE.bazel | head -1)
+        tools/release_notes.sh "$version"
+        tools/release_on_main.sh refs/remotes/origin/main
+
+    # ci-controls.toml: release-version, release-not-on-main,
+    # release-already-published. The last one asks GitHub, as a release does.
+    - name: Planted controls - each must fail with its own message
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        expect_fail() {
+          local id="$1" msg="$2" out rc; shift 2
+          set +e; out=$("$@" 2>&1); rc=$?; set -e
+          echo "$out"
+          if [ "$rc" -eq 0 ]; then echo "::error::$id: the check passed on the planted fault"; exit 1; fi
+          grep -qF -- "$msg" <<<"$out" || { echo "::error::$id: failed, but not on the planted fault"; exit 1; }
+        }
+        expect_fail release-version "the release is 0.0.0-planted" tools/release_notes.sh 0.0.0-planted
+        expect_fail release-not-on-main "so it must not be released" ci-controls/release-not-on-main/run.sh
+        expect_fail release-already-published "v0.1.0 is already published" \
+          tools/release_tag_check.sh refs/tags/v0.1.0 "$(git rev-parse 'v0.1.0^{commit}')"

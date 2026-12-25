@@ -27,6 +27,94 @@ expect = "fail"
 stderr_or_stdout_matches = "so the bound in bound.gappa is not proved"
 
 [[control]]
+id = "assumptions-admitted"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:admitted_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "  planted_admitted: planted_admitted"
+
+[[control]]
+id = "assumptions-axiom"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:axiom_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "  planted_from_axiom: planted_axiom"
+
+[[control]]
+id = "assumptions-nested"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:nested_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "planted_nested"
+
+[[control]]
+id = "assumptions-outside"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:outside_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "so it has no reliable module name and would go unchecked"
+
+[[control]]
+id = "assumptions-dotted"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:dotted_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "so Rocq gives it another module name and it would go unchecked"
+
+[[control]]
+id = "assumptions-switched"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:switched_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "planted/switched.v:6: Checking"
+
+[[control]]
+id = "assumptions-flagged"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:flagged_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "planted:flagged: -unset"
+
+[[control]]
+id = "assumptions-wiper"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:wiper_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "planted/wiped.v:6: Checking"
+
+[[control]]
+id = "assumptions-umbrella"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:umbrella_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "found no declarations in @@//examples/assumptions_check/planted:umbrella"
+
+[[control]]
+id = "assumptions-group"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:group_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "planted:group has no sources of its own"
+
+[[control]]
+id = "assumptions-unscanned"
+check = "Build Example (Linux)"
+run = "bazel build //examples/assumptions_check/planted:unscanned_assumptions_test"
+plant = "ci-controls/assumptions-unproven"
+expect = "fail"
+stderr_or_stdout_matches = "behind @@//examples/assumptions_check/planted:unscanned has no source scan"
+
+[[control]]
 id = "dangling-coqc"
 check = "Build Example (Linux)"
 run = "ci-controls/dangling-coqc/run.sh"
@@ -73,3 +161,114 @@ run = "tools/macos_report.sh --dry-run $(cat ci-controls/macos-noshow/results)"
 plant = "ci-controls/macos-noshow"
 expect = "fail"
 stderr_or_stdout_matches = "would open or update issue"
+
+[[control]]
+id = "nix-no-root"
+check = "Build Example (Linux)"
+run = "ci-controls/nix-no-root/run.sh"
+plant = "ci-controls/nix-no-root"
+expect = "fail"
+stderr_or_stdout_matches = "has no garbage-collection root in its repository"
+
+# The plant is the target itself: the raw binary, without the transition that
+# rocq_of_rust_toolchain puts on it.
+[[control]]
+id = "rust-toolchain-order"
+check = "Build Example (Linux)"
+run = "tools/rust_toolchain_check.sh //coq_of_rust/rocq_of_rust:rocq-of-rust"
+expect = "fail"
+stderr_or_stdout_matches = "would be compiled by a toolchain without rustc-dev"
+
+[[control]]
+id = "release-version"
+check = "Test Release"
+run = "tools/release_notes.sh 0.0.0-planted"
+expect = "fail"
+stderr_or_stdout_matches = "the release is 0.0.0-planted"
+
+[[control]]
+id = "release-not-on-main"
+check = "Test Release"
+run = "ci-controls/release-not-on-main/run.sh"
+plant = "ci-controls/release-not-on-main"
+expect = "fail"
+stderr_or_stdout_matches = "so it must not be released"
+
+[[control]]
+id = "release-already-published"
+check = "Release Checks"
+run = "tools/release_tag_check.sh refs/tags/v0.1.0 6a8da0bd30b5f80f811acefbf6ac5740a08d4a8c"
+expect = "fail"
+stderr_or_stdout_matches = "v0.1.0 is already published"
+
+[[control]]
+id = "release-tag-branch"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh branch"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "is not an exact version tag"
+
+[[control]]
+id = "release-tag-short"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh short"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "is not an exact version tag"
+
+[[control]]
+id = "release-tag-suffix"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh suffix"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "is not an exact version tag"
+
+[[control]]
+id = "release-tag-missing"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh missing"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "there is no tag v1.2.3 on origin"
+
+[[control]]
+id = "release-tag-moved"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh moved"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "this run builds"
+
+[[control]]
+id = "release-tag-branch-same-name"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh branch-same-name"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "this run builds"
+
+[[control]]
+id = "release-tag-published"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh published"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "is already published"
+
+[[control]]
+id = "release-tag-unlisted"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh unlisted"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "cannot list the releases"
+
+[[control]]
+id = "release-tag-unreadable"
+check = "Test Release"
+run = "ci-controls/release-tag/run.sh unreadable"
+plant = "ci-controls/release-tag"
+expect = "fail"
+stderr_or_stdout_matches = "cannot read the releases"
