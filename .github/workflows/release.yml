@@ -56,7 +56,7 @@ jobs:
         grep -qF "the release is 0.0.0-planted" <<<"$out" || { echo "::error::failed, but not on the planted version"; exit 1; }
 
     - name: Install Nix
-      uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
 
     - name: Set up Bazel
       uses: bazelbuild/setup-bazelisk@b39c379c82683a5f25d34f0d062761f62693e0b2 # v3
@@ -87,7 +87,7 @@ jobs:
       run: tools/release_tag_check.sh "$GITHUB_REF" "$GITHUB_SHA"
 
     - name: Create Release
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
       with:
         name: rules_rocq_rust ${{ github.ref_name }}
         body_path: ${{ runner.temp }}/notes.md
